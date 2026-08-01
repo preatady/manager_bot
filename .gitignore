@@ -1,0 +1,7 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+data/shop.db
+data/shop.db-shm
+data/shop.db-wal

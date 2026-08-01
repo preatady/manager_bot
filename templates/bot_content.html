@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nội dung Bot · Tạp Hóa MMO</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#f5f7fb;--surface:#fff;--line:#e3e9f1;--line2:#d5deea;--text:#162033;--muted:#65748a;--blue:#2f6cf6;--blue2:#245edb;--soft:#f7f9fc;--green:#12985b;--amber:#c88717;--shadow:0 10px 30px rgba(28,45,75,.07);--r:14px}
+    *{box-sizing:border-box}body{margin:0;background:linear-gradient(180deg,#f7f9fd,#f2f5fa);font-family:"Plus Jakarta Sans",system-ui,sans-serif;color:var(--text);font-size:14px;-webkit-font-smoothing:antialiased}
+    button,input,textarea{font:inherit}.page{width:min(1460px,calc(100% - 28px));margin:0 auto;padding:16px 0 34px}
+    .topbar{height:72px;border:1px solid var(--line);background:rgba(255,255,255,.97);border-radius:16px;box-shadow:var(--shadow);display:flex;align-items:center;justify-content:space-between;padding:0 18px}
+    .brand{display:flex;align-items:center;gap:12px}.logo{width:40px;height:40px;border-radius:11px;background:linear-gradient(145deg,#286af4,#4c86ff);display:grid;place-items:center;color:#fff;font-weight:800;box-shadow:0 7px 18px rgba(47,108,246,.2)}
+    .title{font-size:19px;font-weight:800;letter-spacing:-.025em}.sub{font-size:11.5px;color:var(--muted);margin-top:3px;font-weight:600}.nav{display:flex;gap:9px}.btn{height:39px;border-radius:10px;border:1px solid var(--line2);background:#fff;color:#263650;padding:0 14px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer}.btn:hover{background:#f9fbff;border-color:#c5d3e6}.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}.btn.primary:hover{background:var(--blue2)}.btn.danger{color:#c83f4c;background:#fff7f8;border-color:#ffd5da}
+    .notice{margin-top:14px;padding:12px 14px;border-radius:12px;font-weight:700}.notice.ok{background:#edf9f1;color:#197444;border:1px solid #cfeeda}.notice.err{background:#fff1f3;color:#c53750;border:1px solid #ffd2d9}
+    .layout{margin-top:14px;display:grid;grid-template-columns:280px minmax(0,1fr) 340px;gap:14px;align-items:start}.panel{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}.panel-head{padding:16px 17px;border-bottom:1px solid var(--line)}.panel-head h2{font-size:14px;margin:0;font-weight:800;letter-spacing:-.015em}.panel-head p{margin:5px 0 0;color:var(--muted);font-size:11.5px;line-height:1.5}
+    .command-list{padding:8px}.command-btn{width:100%;border:0;background:transparent;border-radius:11px;text-align:left;padding:11px 12px;color:#4c5c73;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px}.command-btn:hover{background:#f5f8fe;color:#234fbc}.command-btn.active{background:#edf4ff;color:#1f58dc;box-shadow:inset 0 0 0 1px #d9e7ff}.dot{width:7px;height:7px;border-radius:99px;background:#9aa8ba}.command-btn.active .dot{background:#2f6cf6}
+    .editor{padding:18px}.editor-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.editor-title{font-size:22px;font-weight:800;letter-spacing:-.035em;margin:0}.key-label{margin-top:5px;color:#78879a;font-size:12px;font-weight:600}.tabs{display:flex;gap:6px;padding:4px;background:#f4f7fb;border:1px solid var(--line);border-radius:11px}.tab{height:32px;padding:0 13px;border:0;border-radius:8px;background:transparent;color:#617189;font-weight:700;cursor:pointer}.tab.active{background:#fff;color:#245fd9;box-shadow:0 2px 8px rgba(37,71,125,.09)}
+    .vars{margin:17px 0 12px}.label{font-size:11.5px;color:#55657c;font-weight:800;text-transform:uppercase;letter-spacing:.055em;margin-bottom:8px}.chips{display:flex;flex-wrap:wrap;gap:7px}.chip{padding:6px 9px;border-radius:999px;background:#f2f6fc;border:1px solid #dce6f3;color:#40546f;font-size:11px;font-family:Manrope,sans-serif;font-weight:700;cursor:pointer}.chip:hover{background:#eaf2ff;border-color:#cbdcff;color:#275bcf}
+    textarea{width:100%;min-height:330px;resize:vertical;border:1px solid var(--line2);border-radius:13px;padding:15px 16px;outline:none;color:#223149;background:#fff;font-size:13.5px;line-height:1.7;font-weight:550;box-shadow:inset 0 1px 2px rgba(28,45,75,.025)}textarea:focus{border-color:#94b3ff;box-shadow:0 0 0 4px rgba(47,108,246,.09)}
+    .editor-actions{display:flex;align-items:center;justify-content:space-between;margin-top:12px;gap:12px}.switch{display:flex;align-items:center;gap:8px;color:#55667d;font-size:12px;font-weight:700}.switch input{accent-color:var(--blue)}.actions-right{display:flex;gap:8px}
+    .preview{padding:18px}.phone{background:linear-gradient(145deg,#0f1725,#1d2740);border-radius:22px;padding:10px;box-shadow:0 18px 42px rgba(17,27,46,.18)}.screen{min-height:430px;border-radius:16px;background:#e8edf5;padding:22px 14px;display:flex;align-items:flex-end}.bubble{max-width:100%;background:#fff;border-radius:16px 16px 16px 5px;padding:13px 14px;box-shadow:0 5px 15px rgba(31,46,74,.09);font-size:12.3px;line-height:1.6;color:#27364d;white-space:pre-wrap;word-break:break-word}.preview-note{margin-top:12px;color:#78879a;font-size:11.5px;line-height:1.6}.preview-note strong{color:#394b65}
+    .hidden{display:none!important}
+    @media(max-width:1100px){.layout{grid-template-columns:240px 1fr}.preview-panel{grid-column:1/-1}.screen{min-height:280px}}@media(max-width:760px){.layout{grid-template-columns:1fr}.editor-top{flex-direction:column}.tabs{width:100%}.tab{flex:1}.nav{display:none}}
+  </style>
+</head>
+<body>
+<div class="page">
+  <header class="topbar">
+    <div class="brand"><div class="logo">MMO</div><div><div class="title">Nội dung Bot</div><div class="sub">Command Manager · chỉnh text mà không sửa Python</div></div></div>
+    <div class="nav"><a class="btn" href="/">← Bảng giá</a><a class="btn primary" href="/bot-content">Nội dung Bot</a></div>
+  </header>
+  {% if notice %}<div class="notice ok">{{ notice }}</div>{% endif %}
+  {% if error %}<div class="notice err">{{ error }}</div>{% endif %}
+
+  <div class="layout">
+    <aside class="panel">
+      <div class="panel-head"><h2>Lệnh Bot</h2><p>Chọn lệnh cần thay nội dung. Logic callback/API vẫn được giữ nguyên.</p></div>
+      <div class="command-list">
+        {% for item in items %}
+          <button class="command-btn {% if loop.first %}active{% endif %}" type="button" data-key="{{ item.key }}"><span>{{ item.label }}</span><span class="dot"></span></button>
+        {% endfor %}
+      </div>
+    </aside>
+
+    <main class="panel">
+      <div class="editor">
+        <div class="editor-top">
+          <div><h1 class="editor-title" id="editorTitle"></h1><div class="key-label" id="editorKey"></div></div>
+          <div class="tabs"><button class="tab active" type="button" data-lang="vi">Tiếng Việt</button><button class="tab" type="button" data-lang="en">English</button><button class="tab" type="button" data-lang="zh">中文</button></div>
+        </div>
+        <div class="vars"><div class="label">Biến động có thể dùng</div><div class="chips" id="variableChips"></div></div>
+        <form method="post" action="/bot-content/save" id="contentForm">
+          <input type="hidden" name="content_key" id="contentKey">
+          <input type="hidden" name="language_code" id="languageCode" value="vi">
+          <input type="hidden" name="enabled" id="enabledValue" value="1">
+          <textarea name="content" id="contentTextarea" spellcheck="false"></textarea>
+          <div class="editor-actions">
+            <label class="switch"><input type="checkbox" id="enabledToggle" checked> Bật nội dung tùy chỉnh</label>
+            <div class="actions-right">
+              <button class="btn danger" type="submit" formaction="/bot-content/reset" formmethod="post">Khôi phục mặc định</button>
+              <button class="btn primary" type="submit">Lưu thay đổi</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </main>
+
+    <aside class="panel preview-panel">
+      <div class="panel-head"><h2>Preview Telegram</h2><p>Xem nhanh bố cục text. HTML như &lt;b&gt;, &lt;code&gt; sẽ được Telegram render khi bot gửi.</p></div>
+      <div class="preview">
+        <div class="phone"><div class="screen"><div class="bubble" id="previewBubble"></div></div></div>
+        <div class="preview-note"><strong>Mẹo:</strong> bấm vào biến như <code>{balance}</code> để chèn vào vị trí con trỏ. Không sửa tên biến trong dấu ngoặc nhọn.</div>
+      </div>
+    </aside>
+  </div>
+</div>
+<script>
+const items = {{ items|tojson }};
+let activeKey = items[0]?.key || 'start';
+let activeLang = 'vi';
+const title = document.getElementById('editorTitle');
+const keyLabel = document.getElementById('editorKey');
+const textarea = document.getElementById('contentTextarea');
+const bubble = document.getElementById('previewBubble');
+const chips = document.getElementById('variableChips');
+const contentKey = document.getElementById('contentKey');
+const languageCode = document.getElementById('languageCode');
+const enabledToggle = document.getElementById('enabledToggle');
+const enabledValue = document.getElementById('enabledValue');
+function activeItem(){return items.find(x=>x.key===activeKey) || items[0]}
+function plainPreview(value){return value.replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]+>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&')}
+function render(){const item=activeItem(); if(!item)return; const lang=item.languages[activeLang]; title.textContent=item.label; keyLabel.textContent='Key: '+item.key; contentKey.value=item.key; languageCode.value=activeLang; textarea.value=lang.content||''; enabledToggle.checked=!!lang.enabled; enabledValue.value=enabledToggle.checked?'1':'0'; chips.innerHTML=''; (item.variables||[]).forEach(v=>{const b=document.createElement('button');b.type='button';b.className='chip';b.textContent='{'+v+'}';b.onclick=()=>insertAtCursor('{'+v+'}');chips.appendChild(b)}); if(!(item.variables||[]).length)chips.innerHTML='<span style="font-size:11.5px;color:#8794a6">Lệnh này không cần biến động.</span>'; updatePreview()}
+function updatePreview(){bubble.textContent=plainPreview(textarea.value)}
+function insertAtCursor(value){const s=textarea.selectionStart,e=textarea.selectionEnd;textarea.value=textarea.value.slice(0,s)+value+textarea.value.slice(e);textarea.focus();textarea.selectionStart=textarea.selectionEnd=s+value.length;updatePreview()}
+document.querySelectorAll('.command-btn').forEach(btn=>btn.addEventListener('click',()=>{activeKey=btn.dataset.key;document.querySelectorAll('.command-btn').forEach(x=>x.classList.toggle('active',x===btn));render()}));
+document.querySelectorAll('.tab').forEach(btn=>btn.addEventListener('click',()=>{activeLang=btn.dataset.lang;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===btn));render()}));
+textarea.addEventListener('input',updatePreview);enabledToggle.addEventListener('change',()=>enabledValue.value=enabledToggle.checked?'1':'0');render();
+</script>
+</body>
+</html>

@@ -1,0 +1,110 @@
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(PROJECT_DIR / ".env")
+
+
+def _first_env(*names: str, default: str = "") -> str:
+    for name in names:
+        value = os.getenv(name)
+        if value is not None and value.strip():
+            return value.strip()
+    return default
+
+
+def _to_int(value: str, default: int = 0) -> int:
+    try:
+        return int(str(value).strip())
+    except (AttributeError, TypeError, ValueError):
+        return default
+
+
+@dataclass(frozen=True)
+class Settings:
+    bot_token: str
+    taikhoan_api_key: str
+    admin_telegram_id: int
+    database_path: Path
+    bank_id: str
+    bank_account: str
+    bank_account_name: str
+    support_username: str
+    group_url: str
+    hot_product_limit: int
+    catalog_cache_seconds: int
+    default_profit_vnd: int
+    taikhoan_base_url: str
+    sepay_api_key: str
+    topup_prefix: str
+    server_port: int
+
+    @property
+    def support_link(self) -> str:
+        username = self.support_username.lstrip("@")
+        return f"https://t.me/{username}" if username else ""
+
+    @property
+    def is_bank_configured(self) -> bool:
+        return bool(self.bank_id and self.bank_account)
+
+    @classmethod
+    def load(cls) -> "Settings":
+        bot_token = _first_env("TELEGRAM_BOT_TOKEN", "BOT_TOKEN")
+        if not bot_token:
+            raise RuntimeError("Không tìm thấy TELEGRAM_BOT_TOKEN trong file .env")
+
+        db_value = _first_env(
+            "DATABASE_PATH",
+            default=str(PROJECT_DIR / "data" / "shop.db"),
+        )
+        db_path = Path(db_value)
+        if not db_path.is_absolute():
+            db_path = PROJECT_DIR / db_path
+
+        prefix = _first_env("TOPUP_PREFIX", default="NAPT").upper()
+        prefix = "".join(ch for ch in prefix if ch.isalnum()) or "NAPT"
+
+        return cls(
+            bot_token=bot_token,
+            taikhoan_api_key=_first_env("TAIKHOAN_API_KEY"),
+            admin_telegram_id=_to_int(
+                _first_env("ADMIN_TELEGRAM_ID", default="0"), 0
+            ),
+            database_path=db_path,
+            bank_id=_first_env("BANK_ID", "BANK_BIN"),
+            bank_account=_first_env("BANK_ACCOUNT", "BANK_ACCOUNT_NUMBER"),
+            bank_account_name=_first_env("BANK_ACCOUNT_NAME"),
+            support_username=_first_env("SUPPORT_USERNAME"),
+            group_url=_first_env("GROUP_URL"),
+            hot_product_limit=max(
+                1,
+                _to_int(_first_env("HOT_PRODUCT_LIMIT", default="8"), 8),
+            ),
+            catalog_cache_seconds=max(
+                30,
+                _to_int(_first_env("CATALOG_CACHE_SECONDS", default="120"), 120),
+            ),
+            default_profit_vnd=max(
+                0,
+                _to_int(_first_env("DEFAULT_PROFIT_VND", default="20000"), 20000),
+            ),
+            taikhoan_base_url=_first_env(
+                "TAIKHOAN_BASE_URL", default="https://taikhoan.app/api/partner"
+            ).rstrip("/"),
+            sepay_api_key=_first_env("SEPAY_API_KEY"),
+            topup_prefix=prefix,
+            server_port=max(
+                1,
+                min(65535, _to_int(_first_env("SERVER_PORT", default="8001"), 8001)),
+            ),
+        )
+
+
+settings = Settings.load()
