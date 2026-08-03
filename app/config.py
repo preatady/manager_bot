@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(PROJECT_DIR / ".env")
+load_dotenv(PROJECT_DIR / ".env", encoding="utf-8-sig")
 
 
 def _first_env(*names: str, default: str = "") -> str:
@@ -24,6 +24,28 @@ def _to_int(value: str, default: int = 0) -> int:
         return int(str(value).strip())
     except (AttributeError, TypeError, ValueError):
         return default
+
+
+def _to_float(value: str, default: float = 0.0) -> float:
+    try:
+        return float(str(value).strip())
+    except (AttributeError, TypeError, ValueError):
+        return default
+
+
+def _to_bool(value: str, default: bool = False) -> bool:
+    raw = str(value or "").strip().lower()
+    if raw == "":
+        return default
+    return raw in {"1", "true", "yes", "on", "enabled", "enable"}
+
+
+def _csv_tuple(value: str) -> tuple[str, ...]:
+    return tuple(
+        item.strip()
+        for item in str(value or "").replace("\n", ",").split(",")
+        if item.strip()
+    )
 
 
 @dataclass(frozen=True)
@@ -45,6 +67,17 @@ class Settings:
     topup_prefix: str
     server_port: int
 
+    # DataMmo chạy song song với taikhoan.app.
+    datammo_api_token: str
+    datammo_base_url: str
+    datammo_enabled: bool
+    datammo_purchase_enabled: bool
+    datammo_include_service: bool
+    datammo_product_ids: tuple[str, ...]
+    datammo_max_products: int
+    datammo_price_multiplier: float
+    datammo_poll_seconds: int
+
     @property
     def support_link(self) -> str:
         username = self.support_username.lstrip("@")
@@ -53,6 +86,10 @@ class Settings:
     @property
     def is_bank_configured(self) -> bool:
         return bool(self.bank_id and self.bank_account)
+
+    @property
+    def datammo_configured(self) -> bool:
+        return bool(self.datammo_enabled and self.datammo_api_token)
 
     @classmethod
     def load(cls) -> "Settings":
@@ -103,6 +140,38 @@ class Settings:
             server_port=max(
                 1,
                 min(65535, _to_int(_first_env("SERVER_PORT", default="8001"), 8001)),
+            ),
+            datammo_api_token=_first_env("DATAMMO_API_TOKEN"),
+            datammo_base_url=_first_env(
+                "DATAMMO_BASE_URL", default="https://datammo.com/api/v1"
+            ).rstrip("/"),
+            datammo_enabled=_to_bool(
+                _first_env("DATAMMO_ENABLED", default="true"), True
+            ),
+            datammo_purchase_enabled=_to_bool(
+                _first_env("DATAMMO_PURCHASE_ENABLED", default="false"), False
+            ),
+            datammo_include_service=_to_bool(
+                _first_env("DATAMMO_INCLUDE_SERVICE", default="false"), False
+            ),
+            datammo_product_ids=_csv_tuple(_first_env("DATAMMO_PRODUCT_IDS")),
+            datammo_max_products=max(
+                1,
+                min(
+                    500,
+                    _to_int(_first_env("DATAMMO_MAX_PRODUCTS", default="25"), 100),
+                ),
+            ),
+            datammo_price_multiplier=max(
+                0.000001,
+                _to_float(_first_env("DATAMMO_PRICE_MULTIPLIER", default="1"), 1.0),
+            ),
+            datammo_poll_seconds=max(
+                10,
+                min(
+                    300,
+                    _to_int(_first_env("DATAMMO_POLL_SECONDS", default="20"), 20),
+                ),
             ),
         )
 

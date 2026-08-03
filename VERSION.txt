@@ -1,1 +1,3 @@
-7.4
+TAP HOA MMO SMARTOPS
+Version: 9.1.0
+Build: hardened-operations

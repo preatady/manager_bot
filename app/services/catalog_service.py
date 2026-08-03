@@ -7,8 +7,10 @@ from typing import Any
 
 from app.config import settings
 from app.database import get_effective_price, list_hot_product_ids
+from app.services.datammo_service import datammo_service
 from app.services.taikhoan_service import taikhoan_service
 from app.utils import brand_visual, normalize_text, product_token
+from pricing import get_usd_to_vnd_rate, save_product_snapshot
 
 
 CATEGORY_RULES: list[tuple[str, str, str, tuple[str, ...]]] = [
@@ -31,7 +33,6 @@ CATEGORY_RULES: list[tuple[str, str, str, tuple[str, ...]]] = [
     ("other", "📦", "Khác", ()),
 ]
 
-# Mua nhanh chỉ lấy ba nhóm người dùng yêu cầu.
 HOT_CATEGORY_ORDER = ("chatgpt", "claude", "google")
 
 
@@ -41,20 +42,19 @@ class CatalogService:
         self._loaded_at = 0.0
         self._lock = asyncio.Lock()
         self._token_map: dict[str, str] = {}
+        self.provider_status: dict[str, dict[str, Any]] = {
+            "taikhoan": {"label": "taikhoan.app", "configured": bool(settings.taikhoan_api_key), "ok": False, "count": 0, "error": ""},
+            "datammo": {"label": "DataMmo", "configured": settings.datammo_configured, "ok": False, "count": 0, "error": ""},
+        }
 
     def clear_cache(self) -> None:
         self._loaded_at = 0.0
 
-    async def get_products(
-        self,
-        *,
-        force_refresh: bool = False,
-    ) -> list[dict[str, Any]]:
+    async def get_products(self, *, force_refresh: bool = False) -> list[dict[str, Any]]:
         cache_valid = (
             self._products
             and time.time() - self._loaded_at < settings.catalog_cache_seconds
         )
-
         if cache_valid and not force_refresh:
             return self._products
 
@@ -63,22 +63,66 @@ class CatalogService:
                 self._products
                 and time.time() - self._loaded_at < settings.catalog_cache_seconds
             )
-
             if cache_valid and not force_refresh:
                 return self._products
 
-            source_products = await taikhoan_service.get_products()
             normalized: list[dict[str, Any]] = []
+            errors: list[str] = []
 
-            for raw in source_products:
-                if bool(raw.get("hiddenInBotMenu") or raw.get("hidden_in_bot_menu")):
+            tasks: list[tuple[str, Any]] = []
+            if settings.taikhoan_api_key:
+                tasks.append(("taikhoan", taikhoan_service.get_products()))
+            if settings.datammo_configured:
+                tasks.append(("datammo", datammo_service.get_catalog_products(force_refresh=force_refresh)))
+
+            if not tasks:
+                raise RuntimeError("Chưa cấu hình API nguồn hàng nào.")
+
+            results = await asyncio.gather(
+                *(task for _, task in tasks),
+                return_exceptions=True,
+            )
+
+            for (provider, _), result in zip(tasks, results):
+                status = self.provider_status[provider]
+                status.update({"configured": True, "ok": False, "count": 0, "error": ""})
+                if isinstance(result, Exception):
+                    status["error"] = str(result)
+                    errors.append(f"{status['label']}: {result}")
                     continue
 
-                product = self._normalize_product(raw)
-                if product["id"]:
-                    normalized.append(product)
+                if provider == "taikhoan":
+                    for raw in result:
+                        if bool(raw.get("hiddenInBotMenu") or raw.get("hidden_in_bot_menu")):
+                            continue
+                        product = self._normalize_taikhoan(raw)
+                        if product["id"]:
+                            normalized.append(product)
+                    status["count"] = sum(1 for item in normalized if item["provider"] == provider)
+                else:
+                    for raw in result:
+                        product = self._normalize_datammo(raw)
+                        if product["id"]:
+                            normalized.append(product)
+                    status["count"] = sum(1 for item in normalized if item["provider"] == provider)
+                status["ok"] = True
+
+            if not normalized:
+                detail = " | ".join(errors) if errors else "Không có sản phẩm khả dụng."
+                raise RuntimeError(f"Không đồng bộ được catalog: {detail}")
 
             products = self._deduplicate_products(normalized)
+            try:
+                from app.admin.repository import paused_product_ids
+                paused_ids = paused_product_ids()
+            except Exception:
+                paused_ids = set()
+            for product in products:
+                if str(product.get("id")) in paused_ids:
+                    product["ops_paused"] = True
+                    product["stock"] = 0
+                    product["auto_purchase_supported"] = False
+
             products.sort(
                 key=lambda item: (
                     item["stock"] <= 0,
@@ -89,98 +133,137 @@ class CatalogService:
 
             self._products = products
             self._loaded_at = time.time()
-            self._token_map = {
-                product["token"]: product["id"]
-                for product in products
-            }
-
+            self._token_map = {product["token"]: product["id"] for product in products}
             return self._products
 
-    def _normalize_product(self, raw: dict[str, Any]) -> dict[str, Any]:
-        product_id = str(
-            raw.get("public_id")
-            or raw.get("id")
-            or raw.get("product_id")
-            or ""
+    def _price_for(self, product_id: str, name: str, source_vnd: int) -> int:
+        rate = max(1, get_usd_to_vnd_rate())
+        source_usd = float(source_vnd) / rate
+        # Đồng bộ snapshot để dashboard và bot luôn dùng cùng một bảng giá.
+        save_product_snapshot(
+            product_id=product_id,
+            product_name=name,
+            source_price_usd=source_usd,
         )
-
-        name = str(raw.get("name") or "Sản phẩm chưa có tên").strip()
-
-        source_vnd = self._to_float(
-            raw.get("price")
-            or raw.get("base_price")
-            or 0
-        )
-        source_usd = self._to_float(
-            raw.get("price_usdt")
-            or raw.get("base_price_usdt")
-            or 0
-        )
-
         sale_price = get_effective_price(product_id)
         if sale_price is None:
-            sale_price = self._round_up_thousand(
-                source_vnd + settings.default_profit_vnd
-            )
+            sale_price = self._round_up_thousand(source_vnd + settings.default_profit_vnd)
+        return int(sale_price)
 
-        stock = self._to_int(raw.get("stock"), 0)
-        manual_input_type = str(raw.get("manual_input_type") or "").strip()
-        # Partner docs hiện chỉ công khai payload buy gồm product_id + quantity.
-        # Sản phẩm đòi recipient/manual input vẫn hiển thị nhưng bot khóa mua tự động
-        # để tránh trừ tiền rồi bị INVALID_RECIPIENT_INPUT.
-        auto_purchase_supported = manual_input_type == ""
-
+    def _base_product(
+        self,
+        *,
+        product_id: str,
+        name: str,
+        description: str,
+        source_vnd: int,
+        stock: int,
+        product_type: str,
+        provider: str,
+        provider_label: str,
+        external_product_id: str,
+        external_variant_id: str | None,
+        raw: dict[str, Any],
+        auto_purchase_supported: bool,
+        display_order: int,
+    ) -> dict[str, Any]:
         category_slug, icon, category_name = self.category_for_name(name)
         brand_icon, brand_name, brand_slug = brand_visual(name)
+        sale_price = self._price_for(product_id, name, source_vnd)
+        rate = max(1, get_usd_to_vnd_rate())
 
         return {
             "id": product_id,
             "token": product_token(product_id),
             "name": name,
-            "description": str(raw.get("description") or ""),
-            "source_usd": source_usd,
-            "source_vnd": int(round(source_vnd)),
-            "sale_price_vnd": int(round(sale_price)),
-            "stock": stock,
-            "type": "account",
+            "description": description,
+            "source_usd": float(source_vnd) / rate,
+            "source_vnd": int(source_vnd),
+            "sale_price_vnd": int(sale_price),
+            "stock": max(0, int(stock)),
+            "type": product_type,
             "requires_email": False,
             "requires_slot_months": False,
             "slot_durations": [],
-            "manual_input_type": manual_input_type,
-            "auto_purchase_supported": auto_purchase_supported,
+            "manual_input_type": "",
+            "auto_purchase_supported": bool(auto_purchase_supported),
             "category": category_slug,
             "category_icon": icon,
             "category_name": category_name,
             "brand_icon": brand_icon,
             "brand_name": brand_name,
             "brand_slug": brand_slug,
-            "display_order": 9999,
+            "display_order": display_order,
+            "provider": provider,
+            "provider_label": provider_label,
+            "external_product_id": external_product_id,
+            "external_variant_id": external_variant_id,
             "raw": raw,
         }
 
-    def _deduplicate_products(
-        self,
-        products: list[dict[str, Any]],
-    ) -> list[dict[str, Any]]:
-        """Loại bản ghi trùng hoàn toàn nhưng không gộp các gói khác thời hạn.
+    def _normalize_taikhoan(self, raw: dict[str, Any]) -> dict[str, Any]:
+        product_id = str(raw.get("public_id") or raw.get("id") or raw.get("product_id") or "")
+        name = str(raw.get("name") or "Sản phẩm chưa có tên").strip()
+        source_vnd = int(round(self._to_float(raw.get("price") or raw.get("base_price") or 0)))
+        stock = self._to_int(raw.get("stock"), 0)
+        manual_input_type = str(raw.get("manual_input_type") or "").strip()
+        product = self._base_product(
+            product_id=product_id,
+            name=name,
+            description=str(raw.get("description") or ""),
+            source_vnd=source_vnd,
+            stock=stock,
+            product_type="account",
+            provider="taikhoan",
+            provider_label="taikhoan.app",
+            external_product_id=product_id,
+            external_variant_id=None,
+            raw=raw,
+            auto_purchase_supported=manual_input_type == "",
+            display_order=1000,
+        )
+        product["manual_input_type"] = manual_input_type
+        return product
 
-        Chữ, giá bán và loại sản phẩm phải giống nhau mới được xem là trùng.
-        Khi trùng, giữ nguồn có tồn kho cao hơn để giảm lỗi hết hàng.
-        """
+    def _normalize_datammo(self, raw: dict[str, Any]) -> dict[str, Any]:
+        product_id = str(raw.get("id") or "")
+        name = str(raw.get("name") or "Sản phẩm DataMmo").strip()
+        product_type = str(raw.get("type") or "other").lower()
+        auto_supported = bool(
+            settings.datammo_purchase_enabled
+            and product_type != "service"
+            and raw.get("external_product_id")
+            and raw.get("external_variant_id")
+        )
+        return self._base_product(
+            product_id=product_id,
+            name=name,
+            description=str(raw.get("description") or ""),
+            source_vnd=max(0, self._to_int(raw.get("source_price_vnd"), 0)),
+            stock=max(0, self._to_int(raw.get("stock"), 0)),
+            product_type=product_type,
+            provider="datammo",
+            provider_label="DataMmo",
+            external_product_id=str(raw.get("external_product_id") or ""),
+            external_variant_id=str(raw.get("external_variant_id") or "") or None,
+            raw=raw,
+            auto_purchase_supported=auto_supported,
+            display_order=2000,
+        )
 
-        unique: OrderedDict[tuple[str, int, str], dict[str, Any]] = OrderedDict()
-
+    def _deduplicate_products(self, products: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        # Không gộp sản phẩm giữa hai provider: admin cần nhìn rõ nguồn hàng.
+        unique: OrderedDict[tuple[str, str, int, str], dict[str, Any]] = OrderedDict()
         for product in products:
             signature = (
+                str(product.get("provider") or ""),
                 normalize_text(product["name"]),
                 int(product["sale_price_vnd"]),
                 str(product["type"]),
             )
             current = unique.get(signature)
-
             if current is None or int(product["stock"]) > int(current["stock"]):
                 unique[signature] = product
-
         return list(unique.values())
 
     @staticmethod
@@ -193,7 +276,7 @@ class CatalogService:
     @staticmethod
     def _to_int(value: Any, default: int = 0) -> int:
         try:
-            return int(value)
+            return int(float(value))
         except (TypeError, ValueError):
             return default
 
@@ -204,59 +287,35 @@ class CatalogService:
 
     def category_for_name(self, name: str) -> tuple[str, str, str]:
         normalized = normalize_text(name)
-
         for slug, icon, label, keywords in CATEGORY_RULES:
             if slug == "other":
                 continue
             if any(keyword in normalized for keyword in keywords):
                 return slug, icon, label
-
         return "other", "📦", "Khác"
 
     async def get_product(self, token_or_id: str) -> dict[str, Any] | None:
         products = await self.get_products()
         resolved_id = self._token_map.get(token_or_id, token_or_id)
-
         return next(
             (
                 product
                 for product in products
-                if product["id"] == resolved_id
-                or product["token"] == token_or_id
+                if product["id"] == resolved_id or product["token"] == token_or_id
             ),
             None,
         )
 
     async def categories(self) -> list[dict[str, Any]]:
         products = await self.get_products()
-        counts: OrderedDict[str, int] = OrderedDict(
-            (slug, 0) for slug, _, _, _ in CATEGORY_RULES
-        )
-
+        counts: OrderedDict[str, int] = OrderedDict((slug, 0) for slug, _, _, _ in CATEGORY_RULES)
         for product in products:
             counts[product["category"]] += 1
-
-        result = [
-            {
-                "slug": "all",
-                "icon": "📋",
-                "name": "Tất cả sản phẩm",
-                "count": len(products),
-            }
-        ]
-
+        result = [{"slug": "all", "icon": "📋", "name": "Tất cả sản phẩm", "count": len(products)}]
         for slug, icon, label, _ in CATEGORY_RULES:
             count = counts.get(slug, 0)
             if count > 0:
-                result.append(
-                    {
-                        "slug": slug,
-                        "icon": icon,
-                        "name": label,
-                        "count": count,
-                    }
-                )
-
+                result.append({"slug": slug, "icon": icon, "name": label, "count": count})
         return result
 
     async def by_category(self, category: str) -> list[dict[str, Any]]:
@@ -268,12 +327,9 @@ class CatalogService:
     async def hot_products(self) -> list[dict[str, Any]]:
         products = await self.get_products()
         eligible = [
-            item
-            for item in products
-            if item["category"] in HOT_CATEGORY_ORDER
-            and item["stock"] > 0
+            item for item in products
+            if item["category"] in HOT_CATEGORY_ORDER and item["stock"] > 0
         ]
-
         if not eligible:
             return []
 
@@ -281,8 +337,6 @@ class CatalogService:
         configured_ids = list_hot_product_ids()
         selected: list[dict[str, Any]] = []
         selected_ids: set[str] = set()
-
-        # Tôn trọng sản phẩm admin ghim, nhưng chỉ trong ChatGPT/Claude/Gemini.
         for product_id in configured_ids:
             product = product_map.get(product_id)
             if product and product_id not in selected_ids:
@@ -291,25 +345,13 @@ class CatalogService:
                 if len(selected) >= settings.hot_product_limit:
                     return selected
 
-        grouped: dict[str, list[dict[str, Any]]] = {
-            category: [] for category in HOT_CATEGORY_ORDER
-        }
-
+        grouped: dict[str, list[dict[str, Any]]] = {category: [] for category in HOT_CATEGORY_ORDER}
         for product in eligible:
             if product["id"] not in selected_ids:
                 grouped[product["category"]].append(product)
-
         for group in grouped.values():
-            group.sort(
-                key=lambda item: (
-                    item["display_order"],
-                    item["sale_price_vnd"],
-                    -item["stock"],
-                    item["name"].lower(),
-                )
-            )
+            group.sort(key=lambda item: (item["display_order"], item["sale_price_vnd"], -item["stock"], item["name"].lower()))
 
-        # Chọn luân phiên để một hãng không chiếm toàn bộ danh sách hot.
         while len(selected) < settings.hot_product_limit:
             added = False
             for category in HOT_CATEGORY_ORDER:
@@ -323,7 +365,6 @@ class CatalogService:
                         break
             if not added:
                 break
-
         return selected
 
 

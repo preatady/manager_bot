@@ -1,2 +1,3 @@
-Database shop.db se duoc tao tu dong o day khi chay bot/server lan dau.
-Day la database RIENG cua bot taikhoan.app, khong dung chung database bot CanBoSo cu.
+shop.db duoc tao tu dong khi chay bot/server lan dau.
+Database luu user, so du, don hang, bang gia va cau hinh cua ca taikhoan.app + DataMmo.
+Khong xoa thu muc data khi cap nhat phien ban.

@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title Setup Tap Hoa MMO - TaiKhoan Bot
+title Setup Tap Hoa MMO - Multi Provider
 
 echo [1/4] Kiem tra Python...
 python --version || (
@@ -23,13 +23,13 @@ echo [3/4] Cai dependencies...
 
 if not exist ".env" (
     copy /Y ".env.example" ".env" >nul
-    echo [4/4] Da tao .env. Hay mo .env va dien key.
+    echo [4/4] Da tao .env.
 ) else (
     echo [4/4] .env da ton tai - giu nguyen.
 )
 
 echo.
 echo HOAN TAT.
-echo 1. Mo .env dien TELEGRAM_BOT_TOKEN, TAIKHOAN_API_KEY, SEPAY_API_KEY, BANK...
-echo 2. Chay run_BOT.bat
+echo Mo .env va dien token. DataMmo chi can dien DATAMMO_API_TOKEN.
+echo Sau do chay run_BOT.bat
 pause

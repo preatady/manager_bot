@@ -45,6 +45,7 @@ async def callback_router(
         return
 
     data = query.data or ""
+    user = update.effective_user
 
     if data == "noop":
         await query.answer()
@@ -109,7 +110,7 @@ async def callback_router(
             product = await catalog_service.get_product(token)
             label = product.get("manual_input_type") if product else ""
             await query.answer(
-                "Sản phẩm này cần thông tin người nhận mà Partner API chưa công khai payload mua tự động"
+                "Sản phẩm này cần thêm thông tin người nhận và chưa hỗ trợ mua tự động"
                 + (f" ({label})." if label else "."),
                 show_alert=True,
             )
@@ -125,7 +126,7 @@ async def callback_router(
 
             if not product.get("auto_purchase_supported", True):
                 await query.answer(
-                    "Sản phẩm này cần thông tin người nhận nên bot chưa mua tự động.",
+                    "Sản phẩm này cần thêm thông tin người nhận và chưa hỗ trợ mua tự động.",
                     show_alert=True,
                 )
                 return
@@ -138,7 +139,7 @@ async def callback_router(
 
             if product.get("requires_slot_months"):
                 await query.edit_message_text(
-                    "📆 <b>CHỌN THỜI HẠN</b>\n\nChọn số tháng cần mua:",
+                    "📆 <b>CHỌN THỜI HẠN</b>\n\nChọn thời hạn bạn muốn mua:",
                     parse_mode=ParseMode.HTML,
                     reply_markup=month_keyboard(product, quantity, get_user_language(user.id) if user else "vi"),
                 )
@@ -154,7 +155,7 @@ async def callback_router(
 
                 await query.edit_message_text(
                     "📧 <b>NHẬP EMAIL NHẬN SẢN PHẨM</b>\n\n"
-                    "Gửi email trong một tin nhắn.\n"
+                    "Gửi email nhận sản phẩm trong một tin nhắn.\n"
                     "Ví dụ: <code>name@gmail.com</code>\n\n"
                     "Gửi /cancel để hủy.",
                     parse_mode=ParseMode.HTML,
@@ -182,8 +183,8 @@ async def callback_router(
             }
 
             await query.edit_message_text(
-                "📧 <b>NHẬP EMAIL NHẬN SLOT</b>\n\n"
-                "Gửi email trong một tin nhắn.\n"
+                "📧 <b>NHẬP EMAIL NHẬN SẢN PHẨM</b>\n\n"
+                "Gửi email nhận sản phẩm trong một tin nhắn.\n"
                 "Ví dụ: <code>name@gmail.com</code>\n\n"
                 "Gửi /cancel để hủy.",
                 parse_mode=ParseMode.HTML,
@@ -198,7 +199,7 @@ async def callback_router(
 
             if not product or not user:
                 await query.edit_message_text(
-                    "Không tìm thấy sản phẩm hoặc người dùng."
+                    "Phiên mua hàng không còn hợp lệ. Vui lòng mở lại sản phẩm."
                 )
                 return
 
@@ -208,13 +209,13 @@ async def callback_router(
 
             if product.get("requires_email") and not customer_email:
                 await query.edit_message_text(
-                    "Sản phẩm này cần email. Hãy mở lại sản phẩm và bấm Mua ngay."
+                    "Sản phẩm này cần email nhận hàng. Vui lòng mở lại sản phẩm và bấm Mua ngay."
                 )
                 return
 
             if product.get("requires_slot_months") and not slot_months:
                 await query.edit_message_text(
-                    "Sản phẩm này cần chọn số tháng. Hãy mở lại sản phẩm."
+                    "Sản phẩm này cần chọn thời hạn. Vui lòng mở lại sản phẩm."
                 )
                 return
 
@@ -223,15 +224,15 @@ async def callback_router(
 
             if lock.locked():
                 await query.answer(
-                    "Đơn trước đang được xử lý. Vui lòng chờ.",
+                    "Một đơn hàng khác đang được xử lý. Vui lòng chờ.",
                     show_alert=True,
                 )
                 return
 
             async with lock:
                 await query.edit_message_text(
-                    "⏳ Đang xử lý thanh toán và lấy sản phẩm...\n"
-                    "Vui lòng không bấm lại."
+                    "⏳ Đang xử lý đơn hàng...\n"
+                    "Vui lòng không bấm lại nút mua."
                 )
 
                 try:
@@ -269,13 +270,13 @@ async def callback_router(
             await show_order_detail(update, context, int(order_id_text))
             return
 
-        await query.answer("Nút này chưa được hỗ trợ.", show_alert=True)
+        await query.answer("Chức năng này hiện chưa được hỗ trợ.", show_alert=True)
 
     except Exception:
         logger.exception("Callback error")
         try:
             await query.edit_message_text(
-                "❌ Có lỗi xảy ra. Hãy quay lại trang chủ và thử lại."
+                "❌ Có lỗi xảy ra. Vui lòng quay lại trang chủ và thử lại."
             )
             await track_callback_message(update, context)
         except Exception:
@@ -300,7 +301,7 @@ async def _show_confirm(
 
     if not db_user:
         await update.callback_query.edit_message_text(
-            "Hãy gửi /start trước khi mua hàng."
+            "Vui lòng gửi /start trước khi mua hàng."
         )
         return
 
@@ -363,7 +364,7 @@ async def handle_pending_email(
 
     if not db_user:
         await begin_screen(update, context)
-        await send_screen_text(update, context, "Hãy gửi /start trước khi mua hàng.")
+        await send_screen_text(update, context, "Vui lòng gửi /start trước khi mua hàng.")
         return True
 
     context.user_data.pop("pending_purchase", None)

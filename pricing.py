@@ -7,7 +7,7 @@ from typing import Any
 from dotenv import load_dotenv
 
 PROJECT_DIR = Path(__file__).resolve().parent
-load_dotenv(PROJECT_DIR / ".env")
+load_dotenv(PROJECT_DIR / ".env", encoding="utf-8-sig")
 
 _db_value = Path(os.getenv("DATABASE_PATH", "data/shop.db"))
 DATABASE_PATH = _db_value if _db_value.is_absolute() else PROJECT_DIR / _db_value

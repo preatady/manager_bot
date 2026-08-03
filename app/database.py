@@ -62,7 +62,12 @@ def initialize_database() -> None:
                 total_vnd INTEGER NOT NULL,
                 status TEXT NOT NULL DEFAULT 'pending',
                 idempotency_key TEXT NOT NULL UNIQUE,
+                provider TEXT NOT NULL DEFAULT 'taikhoan',
+                external_product_id TEXT,
+                external_variant_id TEXT,
                 source_order_code TEXT,
+                provider_order_ids TEXT,
+                provider_status TEXT,
                 delivery_text TEXT,
                 error_text TEXT,
                 created_at TEXT NOT NULL,
@@ -183,6 +188,25 @@ def initialize_database() -> None:
             conn.execute("ALTER TABLE bot_users ADD COLUMN preferred_language TEXT NOT NULL DEFAULT ''")
 
 
+        # Migration an toàn cho đơn hàng cũ khi bổ sung nhiều nguồn API.
+        order_columns = {str(row['name']) for row in conn.execute('PRAGMA table_info(bot_orders)').fetchall()}
+        migrations = {
+            'provider': "TEXT NOT NULL DEFAULT 'taikhoan'",
+            'external_product_id': 'TEXT',
+            'external_variant_id': 'TEXT',
+            'provider_order_ids': 'TEXT',
+            'provider_status': 'TEXT',
+        }
+        for column_name, definition in migrations.items():
+            if column_name not in order_columns:
+                conn.execute(f"ALTER TABLE bot_orders ADD COLUMN {column_name} {definition}")
+
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_bot_orders_provider_status "
+            "ON bot_orders(provider, status, id ASC)"
+        )
+
+
 def upsert_user(
     telegram_id: int,
     full_name: str,
@@ -272,6 +296,9 @@ def reserve_order_and_balance(
     unit_price_vnd: int,
     total_vnd: int,
     idempotency_key: str,
+    provider: str = "taikhoan",
+    external_product_id: str | None = None,
+    external_variant_id: str | None = None,
 ) -> dict[str, Any]:
     now = utc_now_iso()
 
@@ -287,7 +314,6 @@ def reserve_order_and_balance(
             raise ValueError("Không tìm thấy tài khoản khách hàng.")
 
         balance = int(user["balance_vnd"])
-
         if balance < total_vnd:
             missing = total_vnd - balance
             raise ValueError(
@@ -306,35 +332,21 @@ def reserve_order_and_balance(
         cursor = conn.execute(
             """
             INSERT INTO bot_orders (
-                order_code,
-                telegram_id,
-                product_id,
-                product_name,
-                quantity,
-                slot_months,
-                customer_email,
-                unit_price_vnd,
-                total_vnd,
-                status,
-                idempotency_key,
-                created_at,
-                updated_at
+                order_code, telegram_id, product_id, product_name,
+                quantity, slot_months, customer_email,
+                unit_price_vnd, total_vnd, status, idempotency_key,
+                provider, external_product_id, external_variant_id,
+                created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'purchasing', ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'purchasing', ?, ?, ?, ?, ?, ?)
             """,
             (
-                order_code,
-                telegram_id,
-                product_id,
-                product_name,
-                quantity,
-                slot_months,
-                customer_email,
-                unit_price_vnd,
-                total_vnd,
-                idempotency_key,
-                now,
-                now,
+                order_code, telegram_id, product_id, product_name,
+                quantity, slot_months, customer_email,
+                unit_price_vnd, total_vnd, idempotency_key,
+                str(provider or "taikhoan"),
+                external_product_id, external_variant_id,
+                now, now,
             ),
         )
 
@@ -345,7 +357,6 @@ def reserve_order_and_balance(
         ).fetchone()
 
     return dict(row) if row else {}
-
 
 def refund_order(order_id: int, reason: str) -> None:
     now = utc_now_iso()
@@ -392,26 +403,52 @@ def complete_order(
     status: str,
     source_order_code: str | None,
     delivery_text: str | None,
+    provider_order_ids: str | None = None,
+    provider_status: str | None = None,
+    error_text: str | None = None,
 ) -> None:
     with connection() as conn:
         conn.execute(
             """
             UPDATE bot_orders
             SET status = ?,
-                source_order_code = ?,
-                delivery_text = ?,
+                source_order_code = COALESCE(?, source_order_code),
+                provider_order_ids = COALESCE(?, provider_order_ids),
+                provider_status = COALESCE(?, provider_status),
+                delivery_text = COALESCE(?, delivery_text),
+                error_text = ?,
                 updated_at = ?
             WHERE id = ?
             """,
             (
                 status,
                 source_order_code,
+                provider_order_ids,
+                provider_status,
                 delivery_text,
+                error_text,
                 utc_now_iso(),
                 order_id,
             ),
         )
 
+
+def list_provider_pending_orders(provider: str, limit: int = 50) -> list[dict[str, Any]]:
+    with connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT *
+            FROM bot_orders
+            WHERE provider = ?
+              AND status IN ('purchasing', 'processing')
+              AND provider_order_ids IS NOT NULL
+              AND provider_order_ids <> ''
+            ORDER BY id ASC
+            LIMIT ?
+            """,
+            (str(provider), int(limit)),
+        ).fetchall()
+    return [dict(row) for row in rows]
 
 def get_order(order_id: int) -> dict[str, Any] | None:
     with connection() as conn:

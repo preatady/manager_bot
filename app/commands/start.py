@@ -126,7 +126,7 @@ async def start_command(
         await send_screen_text(
             update,
             context,
-            "⚠️ Chưa tải được sản phẩm hot. Bấm “Xem sản phẩm” để thử lại.",
+            "⚠️ Chưa tải được sản phẩm nổi bật. Bấm “Sản phẩm” để thử lại.",
             replace_existing=False,
         )
 

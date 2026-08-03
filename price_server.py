@@ -15,11 +15,11 @@ from urllib.parse import quote
 import httpx
 import uvicorn
 from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 
-from taikhoan_api import TaiKhoanAPIError, get_products
 from app.config import settings
 from app.database import (
     add_hot_product,
@@ -42,8 +42,18 @@ from app.database import (
 )
 from app.i18n import t
 from app.services.content_service import CONTENT_LABELS, AVAILABLE_VARIABLES, default_content
+from app.services.catalog_service import catalog_service
 from app.utils import product_token
+from app.admin import repository as admin_repo
+from app.admin.routes import router as admin_router
+from app.admin.security import (
+    admin_is_configured,
+    initialize_admin_security,
+    same_origin_request,
+    session_from_request,
+)
 from pricing import (
+    calculate_effective_price,
     get_connection,
     get_effective_price,
     get_manual_price,
@@ -57,11 +67,41 @@ from pricing import (
     set_usd_to_vnd_rate,
 )
 
-app = FastAPI(title="Tạp Hóa MMO - Quản lý giá")
+app = FastAPI(title="Tạp Hóa MMO SmartOps v9")
 templates = Jinja2Templates(directory="templates")
 
 initialize_database()
 initialize_bot_database()
+initialize_admin_security()
+admin_repo.initialize_admin_database()
+
+app.mount("/static", StaticFiles(directory="static"), name="static")
+app.include_router(admin_router)
+
+
+@app.middleware("http")
+async def smartops_admin_guard(request: Request, call_next):
+    path = request.url.path
+    public_paths = {"/login", "/admin/setup", "/health", "/favicon.ico"}
+    public_prefixes = ("/static/", "/webhook/")
+    if path in public_paths or any(path.startswith(prefix) for prefix in public_prefixes):
+        return await call_next(request)
+
+    if not admin_is_configured():
+        return RedirectResponse("/admin/setup", status_code=303)
+
+    session = session_from_request(request)
+    if not session:
+        return RedirectResponse("/login", status_code=303)
+
+    if request.method.upper() not in {"GET", "HEAD", "OPTIONS"} and not same_origin_request(request):
+        return JSONResponse(
+            {"success": False, "message": "Yêu cầu ghi dữ liệu bị từ chối do không cùng nguồn."},
+            status_code=403,
+        )
+
+    request.state.admin_session = session
+    return await call_next(request)
 
 CATALOG_CACHE_TTL_SECONDS = 120
 catalog_cache: dict[str, Any] = {"products": [], "expires_at": 0.0}
@@ -76,11 +116,11 @@ MODE_LABELS = {
 
 
 def redirect_with_notice(message: str) -> RedirectResponse:
-    return RedirectResponse(url=f"/?notice={quote(message)}", status_code=303)
+    return RedirectResponse(url=f"/admin/pricing?notice={quote(message)}", status_code=303)
 
 
 def redirect_with_error(message: str) -> RedirectResponse:
-    return RedirectResponse(url=f"/?error={quote(message)}", status_code=303)
+    return RedirectResponse(url=f"/admin/pricing?error={quote(message)}", status_code=303)
 
 
 def action_response(request: Request, message: str, *, success: bool = True, data: dict[str, Any] | None = None):
@@ -94,6 +134,29 @@ def action_response(request: Request, message: str, *, success: bool = True, dat
             payload.update(data)
         return JSONResponse(payload, status_code=200 if success else 400)
     return redirect_with_notice(message) if success else redirect_with_error(message)
+
+
+def _validate_profit_before_save(product_id: str, pricing_mode: str, value: int | float | None) -> None:
+    guard = admin_repo.profit_guard_settings()
+    if guard["mode"] != "block":
+        return
+    product = get_product_pricing(product_id)
+    if not product:
+        return
+    source = int(product.get("source_price_vnd") or 0)
+    manual = int(value or 0) if pricing_mode == "manual" else None
+    fixed = int(value or 0) if pricing_mode == "fixed_profit" else None
+    percent = float(value or 0) if pricing_mode == "percent" else None
+    sale = calculate_effective_price(
+        source_price_vnd=source,
+        pricing_mode=pricing_mode,
+        manual_price_vnd=manual,
+        fixed_profit_vnd=fixed,
+        profit_percent=percent,
+    )
+    ok, message = admin_repo.validate_profit_guard(source, sale)
+    if not ok:
+        raise ValueError(message)
 
 
 def parse_vnd(raw_value: str, *, allow_empty: bool = False) -> int | None:
@@ -136,7 +199,25 @@ async def load_catalog(*, force: bool = False) -> list[dict[str, Any]]:
     expires_at = float(catalog_cache["expires_at"])
     if not force and cached_products and current_time < expires_at:
         return cached_products
-    products = await get_products()
+
+    normalized = await catalog_service.get_products(force_refresh=force)
+    products: list[dict[str, Any]] = []
+    for item in normalized:
+        products.append({
+            "_id": item["id"],
+            "product_name": item["name"],
+            "source_price_vnd": item.get("source_vnd", 0),
+            "source_price_usd": item.get("source_usd", 0),
+            "available": item.get("stock", 0),
+            "description": item.get("description", ""),
+            "slotProductType": item.get("type", "account"),
+            "requiresCustomerEmail": item.get("requires_email", False),
+            "provider": item.get("provider", "taikhoan"),
+            "provider_label": item.get("provider_label", "taikhoan.app"),
+            "external_product_id": item.get("external_product_id"),
+            "external_variant_id": item.get("external_variant_id"),
+        })
+
     catalog_cache["products"] = products
     catalog_cache["expires_at"] = current_time + CATALOG_CACHE_TTL_SECONDS
     return products
@@ -222,6 +303,10 @@ def build_product_row(product: dict[str, Any], featured_ids: set[str]) -> dict[s
     return {
         "id": product_id,
         "name": product_name,
+        "provider": str(product.get("provider") or "taikhoan"),
+        "provider_label": str(product.get("provider_label") or "taikhoan.app"),
+        "external_product_id": product.get("external_product_id"),
+        "external_variant_id": product.get("external_variant_id"),
         "brand_name": _guess_brand_name(product_name),
         "logo_text": _guess_logo_text(product_name),
         "source_usd": round(source_price_usd, 3),
@@ -618,6 +703,11 @@ async def _stop_auto_broadcast_worker() -> None:
 
 
 @app.get("/", response_class=HTMLResponse)
+async def root_redirect(request: Request):
+    return RedirectResponse("/admin", status_code=303)
+
+
+@app.get("/admin/pricing", response_class=HTMLResponse)
 async def dashboard(request: Request) -> HTMLResponse:
     error = request.query_params.get("error")
     notice = request.query_params.get("notice")
@@ -625,9 +715,6 @@ async def dashboard(request: Request) -> HTMLResponse:
         products = await load_catalog()
         featured_ids = hot_product_id_set()
         rows = [build_product_row(product, featured_ids) for product in products if product.get("_id")]
-    except TaiKhoanAPIError as exc:
-        rows = []
-        error = str(exc)
     except Exception as exc:
         rows = []
         error = f"Không thể dựng bảng giá: {exc}"
@@ -647,21 +734,29 @@ async def dashboard(request: Request) -> HTMLResponse:
             "error": error,
             "notice": notice,
             "recent_broadcasts": recent_broadcasts(),
+            "provider_status": catalog_service.provider_status,
+            "active": "products",
         },
     )
 
 
-@app.get("/bot-content", response_class=HTMLResponse)
+@app.get("/admin/content", response_class=HTMLResponse)
 async def bot_content_manager(request: Request) -> HTMLResponse:
     items = []
+    customized_total = 0
+    enabled_total = 0
     for key, label in CONTENT_LABELS.items():
         languages = {}
         for lang in ("vi", "en", "zh"):
             row = get_bot_content(key, lang)
+            is_customized = bool(row)
+            is_enabled = bool(row.get("enabled", 1)) if row else True
+            customized_total += 1 if is_customized else 0
+            enabled_total += 1 if is_enabled else 0
             languages[lang] = {
                 "content": str(row.get("content")) if row else default_content(key, lang),
-                "enabled": bool(row.get("enabled", 1)) if row else True,
-                "customized": bool(row),
+                "enabled": is_enabled,
+                "customized": is_customized,
             }
         items.append({
             "key": key,
@@ -669,38 +764,77 @@ async def bot_content_manager(request: Request) -> HTMLResponse:
             "variables": AVAILABLE_VARIABLES.get(key, []),
             "languages": languages,
         })
+
+    selected_key = request.query_params.get("key", "")
+    if selected_key not in CONTENT_LABELS:
+        selected_key = items[0]["key"] if items else "start"
+    selected_lang = request.query_params.get("lang", "vi")
+    if selected_lang not in {"vi", "en", "zh"}:
+        selected_lang = "vi"
+    session = session_from_request(request) or {}
+
     return templates.TemplateResponse(
         request=request,
         name="bot_content.html",
         context={
             "items": items,
+            "selected_key": selected_key,
+            "selected_lang": selected_lang,
+            "command_count": len(items),
+            "customized_total": customized_total,
+            "enabled_total": enabled_total,
             "notice": request.query_params.get("notice"),
             "error": request.query_params.get("error"),
+            "active": "content",
+            "page_title": "Nội dung Bot",
+            "csrf_token": session.get("csrf", ""),
+            "now_text": datetime.now().strftime("%H:%M · %d/%m/%Y"),
         },
     )
 
 
-@app.post("/bot-content/save")
+@app.post("/admin/content/save")
 async def bot_content_save(
+    request: Request,
     content_key: str = Form(...),
     language_code: str = Form(...),
     content: str = Form(...),
     enabled: str = Form("1"),
 ) -> RedirectResponse:
+    target = f"/admin/content?key={quote(content_key)}&lang={quote(language_code)}"
     if content_key not in CONTENT_LABELS or language_code not in {"vi", "en", "zh"}:
-        return RedirectResponse(url="/bot-content?error=" + quote("Nội dung hoặc ngôn ngữ không hợp lệ."), status_code=303)
-    if not content.strip():
-        return RedirectResponse(url="/bot-content?error=" + quote("Nội dung không được để trống."), status_code=303)
-    save_bot_content(content_key, language_code, content, enabled != "0")
-    return RedirectResponse(url="/bot-content?notice=" + quote("Đã lưu nội dung bot. Bot sẽ dùng nội dung mới ngay."), status_code=303)
+        return RedirectResponse(url=target + "&error=" + quote("Nội dung hoặc ngôn ngữ không hợp lệ."), status_code=303)
+    clean_content = str(content or "").strip()
+    if not clean_content:
+        return RedirectResponse(url=target + "&error=" + quote("Nội dung không được để trống."), status_code=303)
+    if len(clean_content) > 4096:
+        return RedirectResponse(url=target + "&error=" + quote("Nội dung vượt quá 4.096 ký tự Telegram cho một tin nhắn."), status_code=303)
+    save_bot_content(content_key, language_code, clean_content, enabled != "0")
+    admin_repo.audit(
+        "content.save",
+        f"Cập nhật {CONTENT_LABELS[content_key]} ({language_code})",
+        entity_type="bot_content",
+        entity_id=f"{content_key}:{language_code}",
+        metadata={"enabled": enabled != "0", "characters": len(clean_content)},
+        ip_address=request.client.host if request.client else "",
+    )
+    return RedirectResponse(url=target + "&notice=" + quote("Đã lưu. Bot dùng nội dung mới ngay."), status_code=303)
 
 
-@app.post("/bot-content/reset")
-async def bot_content_reset(content_key: str = Form(...), language_code: str = Form(...)) -> RedirectResponse:
+@app.post("/admin/content/reset")
+async def bot_content_reset(request: Request, content_key: str = Form(...), language_code: str = Form(...)) -> RedirectResponse:
+    target = f"/admin/content?key={quote(content_key)}&lang={quote(language_code)}"
     if content_key not in CONTENT_LABELS or language_code not in {"vi", "en", "zh"}:
-        return RedirectResponse(url="/bot-content?error=" + quote("Nội dung hoặc ngôn ngữ không hợp lệ."), status_code=303)
+        return RedirectResponse(url=target + "&error=" + quote("Nội dung hoặc ngôn ngữ không hợp lệ."), status_code=303)
     reset_bot_content(content_key, language_code)
-    return RedirectResponse(url="/bot-content?notice=" + quote("Đã khôi phục nội dung mặc định."), status_code=303)
+    admin_repo.audit(
+        "content.reset",
+        f"Khôi phục mặc định {CONTENT_LABELS[content_key]} ({language_code})",
+        entity_type="bot_content",
+        entity_id=f"{content_key}:{language_code}",
+        ip_address=request.client.host if request.client else "",
+    )
+    return RedirectResponse(url=target + "&notice=" + quote("Đã khôi phục nội dung mặc định."), status_code=303)
 
 
 
@@ -708,7 +842,7 @@ async def bot_content_reset(content_key: str = Form(...), language_code: str = F
 async def refresh_catalog() -> RedirectResponse:
     try:
         await load_catalog(force=True)
-    except TaiKhoanAPIError as exc:
+    except Exception as exc:
         return redirect_with_error(str(exc))
     return redirect_with_notice("Đã cập nhật danh sách sản phẩm.")
 
@@ -739,7 +873,17 @@ async def update_bulk_prices(request: Request, product_ids: str = Form(...), pri
         elif pricing_mode not in {"smart_auto", "marketing_999"}:
             raise ValueError("Chế độ giá không hợp lệ.")
         for product_id in ids:
+            _validate_profit_before_save(product_id, pricing_mode, value)
+        for product_id in ids:
             set_product_pricing(product_id, pricing_mode, value)
+        admin_repo.audit(
+            "pricing.bulk_update",
+            f"Cập nhật {len(ids)} sản phẩm sang {pricing_mode}",
+            entity_type="product",
+            entity_id=",".join(ids[:10]),
+            metadata={"count": len(ids), "mode": pricing_mode, "value": value},
+            ip_address=request.client.host if request.client else "",
+        )
         return action_response(request, f"Đã cập nhật {len(ids)} sản phẩm.")
     except ValueError as exc:
         return action_response(request, str(exc), success=False)
@@ -770,7 +914,15 @@ async def update_product_price(request: Request, product_id: str, pricing_mode: 
             value = parse_percent(pricing_value)
         elif pricing_mode not in {"smart_auto", "marketing_999"}:
             raise ValueError("Chế độ giá không hợp lệ.")
+        _validate_profit_before_save(product_id, pricing_mode, value)
         set_product_pricing(product_id, pricing_mode, value)
+        admin_repo.audit(
+            "pricing.product_update",
+            f"Cập nhật giá sản phẩm sang {pricing_mode}",
+            entity_type="product", entity_id=product_id,
+            metadata={"mode": pricing_mode, "value": value},
+            ip_address=request.client.host if request.client else "",
+        )
         return action_response(request, "Đã lưu giá sản phẩm.")
     except ValueError as exc:
         return action_response(request, str(exc), success=False)
@@ -1142,7 +1294,16 @@ async def sepay_webhook(request: Request) -> dict[str, Any]:
 
 @app.get("/health")
 async def health() -> dict[str, Any]:
-    return {"ok": True, "provider": "taikhoan.app", "topup_prefix": settings.topup_prefix, "webhook": "/webhook/sepay-taikhoan", "port": settings.server_port}
+    return {
+        "ok": True,
+        "providers": {
+            "taikhoan": bool(settings.taikhoan_api_key),
+            "datammo": settings.datammo_configured,
+        },
+        "topup_prefix": settings.topup_prefix,
+        "webhook": "/webhook/sepay-taikhoan",
+        "port": settings.server_port,
+    }
 
 
 if __name__ == "__main__":

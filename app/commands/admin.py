@@ -17,6 +17,7 @@ from app.database import (
     set_brand_icon,
 )
 from app.services.taikhoan_service import taikhoan_service
+from app.services.datammo_service import datammo_service
 from app.services.catalog_service import catalog_service
 from app.utils import BRAND_LABELS, escape_html, format_vnd
 
@@ -143,21 +144,29 @@ async def source_balance_command(
         await _deny(update)
         return
 
+    lines = ["💼 <b>SỐ DƯ NGUỒN HÀNG</b>", ""]
+
     try:
         data = await taikhoan_service.get_balance()
-    except Exception as exc:
-        await update.effective_message.reply_text(
-            f"Không lấy được số dư nguồn: {exc}"
+        lines.append(
+            f"• taikhoan.app: <b>{format_vnd(int(data.get('balance') or 0))}</b>"
         )
-        return
+    except Exception as exc:
+        lines.append(f"• taikhoan.app: ❌ {escape_html(exc)}")
 
-    text = (
-        "💼 <b>SỐ DƯ TAIKHOAN.APP</b>\n\n"
-        f"• Số dư: <b>{format_vnd(int(data.get('balance') or 0))}</b>"
-    )
+    if settings.datammo_configured:
+        try:
+            data = await datammo_service.get_balance()
+            lines.append(
+                f"• DataMmo: <b>{format_vnd(int(data.get('balance') or 0))}</b>"
+            )
+        except Exception as exc:
+            lines.append(f"• DataMmo: ❌ {escape_html(exc)}")
+    else:
+        lines.append("• DataMmo: <i>Chưa cấu hình token</i>")
 
     await update.effective_message.reply_text(
-        text,
+        "\n".join(lines),
         parse_mode=ParseMode.HTML,
     )
 

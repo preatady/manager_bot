@@ -1,0 +1,436 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from telegram import Bot
+
+from app.admin import repository as repo
+from app.admin.security import (
+    SESSION_COOKIE,
+    SESSION_MAX_AGE,
+    admin_is_configured,
+    clear_login_failures,
+    client_ip,
+    create_session_token,
+    login_allowed,
+    record_login_failure,
+    session_from_request,
+    set_admin_password,
+    verify_password,
+)
+from app.config import PROJECT_DIR, settings
+from app.services.catalog_service import catalog_service
+from app.services.datammo_service import datammo_service
+from app.services.taikhoan_service import taikhoan_service
+from pricing import get_product_pricing
+
+router = APIRouter()
+templates = Jinja2Templates(directory=str(Path(PROJECT_DIR) / "templates"))
+
+
+def _fmt_vnd(value: Any) -> str:
+    try:
+        return f"{int(value or 0):,}".replace(",", ".") + "đ"
+    except (TypeError, ValueError):
+        return "0đ"
+
+
+def _fmt_dt(value: Any) -> str:
+    text = str(value or "")
+    if not text:
+        return "—"
+    return text.replace("T", " ")[:16]
+
+
+def _status_label(value: Any) -> str:
+    status = str(value or "").lower()
+    return {
+        "completed":"Hoàn thành","success":"Hoàn thành","delivered":"Đã giao","done":"Hoàn thành",
+        "purchasing":"Đang mua","processing":"Đang xử lý","pending":"Chờ xử lý",
+        "failed":"Thất bại","refunded":"Đã hoàn tiền","cancelled":"Đã hủy","canceled":"Đã hủy",
+        "credited":"Đã cộng tiền","unmatched":"Chưa ghép khách","amount_mismatch":"Sai số tiền",
+        "request_already_paid":"Mã đã thanh toán","duplicate":"Trùng giao dịch",
+    }.get(status, str(value or "Không rõ"))
+
+
+templates.env.filters["vnd"] = _fmt_vnd
+templates.env.filters["dt"] = _fmt_dt
+templates.env.filters["status_label"] = _status_label
+
+
+def _base_context(request: Request, *, active: str, title: str, **extra: Any) -> dict[str, Any]:
+    session = session_from_request(request) or {}
+    return {
+        "request": request,
+        "active": active,
+        "page_title": title,
+        "csrf_token": session.get("csrf", ""),
+        "notice": request.query_params.get("notice"),
+        "error": request.query_params.get("error"),
+        "now_text": datetime.now().strftime("%H:%M · %d/%m/%Y"),
+        **extra,
+    }
+
+
+def _go(path: str, message: str, *, error: bool = False) -> RedirectResponse:
+    key = "error" if error else "notice"
+    return RedirectResponse(f"{path}?{key}={quote(message)}", status_code=303)
+
+
+@router.get("/admin/setup", response_class=HTMLResponse)
+async def admin_setup_page(request: Request) -> HTMLResponse:
+    if admin_is_configured():
+        return RedirectResponse("/login", status_code=303)
+    return templates.TemplateResponse(request=request, name="admin/setup.html", context={"request":request,"error":request.query_params.get("error")})
+
+
+@router.post("/admin/setup")
+async def admin_setup(request: Request, password: str = Form(...), password_confirm: str = Form(...)):
+    if admin_is_configured():
+        return RedirectResponse("/login", status_code=303)
+    if password != password_confirm:
+        return _go("/admin/setup", "Mật khẩu xác nhận không khớp.", error=True)
+    try:
+        set_admin_password(password)
+        repo.audit("admin.setup", "Đã tạo mật khẩu quản trị SmartOps", ip_address=client_ip(request))
+    except ValueError as exc:
+        return _go("/admin/setup", str(exc), error=True)
+    return _go("/login", "Đã tạo mật khẩu. Hãy đăng nhập.")
+
+
+@router.get("/login", response_class=HTMLResponse)
+async def login_page(request: Request) -> HTMLResponse:
+    if not admin_is_configured():
+        return RedirectResponse("/admin/setup", status_code=303)
+    if session_from_request(request):
+        return RedirectResponse("/admin", status_code=303)
+    return templates.TemplateResponse(request=request, name="admin/login.html", context={"request":request,"notice":request.query_params.get("notice"),"error":request.query_params.get("error")})
+
+
+@router.post("/login")
+async def login(request: Request, password: str = Form(...)):
+    allowed, wait = login_allowed(request)
+    if not allowed:
+        return _go("/login", f"Đăng nhập sai quá nhiều lần. Thử lại sau {wait} giây.", error=True)
+    if not verify_password(password):
+        record_login_failure(request)
+        repo.audit("admin.login_failed", "Đăng nhập quản trị thất bại", ip_address=client_ip(request))
+        return _go("/login", "Mật khẩu không đúng.", error=True)
+    clear_login_failures(request)
+    token, _ = create_session_token()
+    response = RedirectResponse("/admin", status_code=303)
+    response.set_cookie(
+        SESSION_COOKIE, token, max_age=SESSION_MAX_AGE, httponly=True,
+        samesite="lax", secure=request.url.scheme == "https", path="/",
+    )
+    repo.audit("admin.login", "Đăng nhập SmartOps thành công", ip_address=client_ip(request))
+    return response
+
+
+@router.post("/logout")
+async def logout(request: Request):
+    response = RedirectResponse("/login?notice=" + quote("Đã đăng xuất."), status_code=303)
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return response
+
+
+@router.get("/admin", response_class=HTMLResponse)
+async def overview(request: Request) -> HTMLResponse:
+    metrics = repo.dashboard_metrics()
+    live_products: list[dict[str, Any]] = []
+    catalog_error = ""
+    try:
+        live_products = await catalog_service.get_products()
+    except Exception as exc:
+        catalog_error = str(exc)
+    low_stock = sum(1 for p in live_products if 0 < int(p.get("stock") or 0) <= 5)
+    out_stock = sum(1 for p in live_products if int(p.get("stock") or 0) <= 0)
+    alerts: list[dict[str, Any]] = []
+    if metrics["orders_pending"]:
+        alerts.append({"level":"critical","title":f"{metrics['orders_pending']} đơn đang chờ xử lý","text":"Mở danh sách đơn để kiểm tra trạng thái nguồn.","href":"/admin/orders?status=processing"})
+    if metrics["payment_attention"]:
+        alerts.append({"level":"critical","title":f"{metrics['payment_attention']} giao dịch cần đối soát","text":"Có giao dịch chưa ghép, sai số tiền hoặc mã đã dùng.","href":"/admin/payments"})
+    if metrics["loss_products"]:
+        alerts.append({"level":"critical","title":f"{metrics['loss_products']} sản phẩm đang bán dưới giá vốn","text":"Profit Guard đã đánh dấu để bạn xử lý ngay.","href":"/admin/products?risk=loss"})
+    if low_stock:
+        alerts.append({"level":"warning","title":f"{low_stock} sản phẩm sắp hết hàng","text":"Kho hiện còn từ 1 đến 5 sản phẩm.","href":"/admin/products?stock=low"})
+    if out_stock:
+        alerts.append({"level":"info","title":f"{out_stock} sản phẩm đang hết hàng","text":"Kiểm tra nguồn hoặc tạm dừng quảng cáo.","href":"/admin/products?stock=out"})
+    if catalog_error:
+        alerts.append({"level":"critical","title":"Đồng bộ catalog đang lỗi","text":catalog_error,"href":"/admin/system"})
+    return templates.TemplateResponse(request=request, name="admin/dashboard.html", context=_base_context(request,active="overview",title="Tổng quan điều hành",metrics=metrics,alerts=alerts,catalog_error=catalog_error,provider_status=catalog_service.provider_status))
+
+
+@router.get("/admin/products", response_class=HTMLResponse)
+async def products(request: Request, q: str = "", provider: str = "", stock: str = "", risk: str = "") -> HTMLResponse:
+    products_data: list[dict[str, Any]] = []
+    error = ""
+    try:
+        products_data = await catalog_service.get_products()
+    except Exception as exc:
+        error = str(exc)
+    ops = repo.product_ops_map(); guard = repo.profit_guard_settings()
+    rows=[]
+    all_rows=[]
+    for item in products_data:
+        pricing=get_product_pricing(str(item.get("id"))) or {}
+        source=int(item.get("source_vnd") or pricing.get("source_price_vnd") or 0)
+        sale=int(item.get("sale_price_vnd") or pricing.get("effective_price_vnd") or 0)
+        profit=sale-source
+        op=ops.get(str(item.get("id")),{})
+        row={**item,"source_vnd":source,"sale_vnd":sale,"profit_vnd":profit,"margin_percent":round(profit/source*100,1) if source else 0,"paused":bool(op.get("is_paused")),"pricing_mode":pricing.get("pricing_mode","smart_auto")}
+        all_rows.append(row)
+        if q and q.lower() not in str(row.get("name","")).lower(): continue
+        if provider and str(row.get("provider")) != provider: continue
+        if stock == "low" and not (0 < int(row.get("stock") or 0) <= 5): continue
+        if stock == "out" and int(row.get("stock") or 0) > 0: continue
+        if stock == "in" and int(row.get("stock") or 0) <= 0: continue
+        if risk == "loss" and profit >= 0: continue
+        if risk == "low_margin" and not (0 <= profit < guard["min_profit_vnd"]): continue
+        rows.append(row)
+    stats={"total":len(all_rows),"in_stock":sum(1 for p in all_rows if int(p.get("stock") or 0)>0),"paused":sum(1 for p in all_rows if p.get("paused")),"loss":sum(1 for p in all_rows if int(p.get("profit_vnd") or 0)<0)}
+    return templates.TemplateResponse(request=request,name="admin/products.html",context=_base_context(request,active="products",title="Sản phẩm",products=rows,stats=stats,filters={"q":q,"provider":provider,"stock":stock,"risk":risk},guard=guard,catalog_error=error,provider_status=catalog_service.provider_status))
+
+
+@router.post("/admin/products/refresh")
+async def product_refresh(request: Request):
+    try:
+        await catalog_service.get_products(force_refresh=True)
+    except Exception as exc:
+        return _go("/admin/products", f"Đồng bộ nguồn chưa hoàn tất: {exc}", error=True)
+    repo.audit("catalog.refresh", "Đồng bộ catalog thủ công", entity_type="system", entity_id="catalog", ip_address=client_ip(request))
+    return _go("/admin/products", "Đã đồng bộ lại danh sách sản phẩm.")
+
+
+@router.post("/admin/products/{product_id}/pause")
+async def product_pause(request: Request, product_id: str, paused: str = Form("1")):
+    value = paused == "1"
+    repo.set_product_paused(product_id, value)
+    catalog_service.clear_cache()
+    repo.audit("product.pause" if value else "product.resume", "Đã tạm dừng sản phẩm" if value else "Đã mở bán lại sản phẩm", entity_type="product", entity_id=product_id, ip_address=client_ip(request))
+    return _go("/admin/products", "Đã tạm dừng bán sản phẩm." if value else "Đã mở bán lại sản phẩm.")
+
+
+@router.post("/admin/profit-guard")
+async def save_profit_guard(request: Request, mode: str = Form(...), min_profit_vnd: int = Form(...)):
+    if mode not in {"off","warn","block"}: return _go("/admin/products","Chế độ Profit Guard không hợp lệ.",error=True)
+    if min_profit_vnd < 0: return _go("/admin/products","Lợi nhuận tối thiểu không được âm.",error=True)
+    repo.set_setting("profit_guard_mode",mode); repo.set_setting("profit_guard_min_vnd",str(int(min_profit_vnd)))
+    repo.audit("profit_guard.update",f"Đặt Profit Guard: {mode}, tối thiểu {min_profit_vnd}",entity_type="setting",entity_id="profit_guard",ip_address=client_ip(request))
+    return _go("/admin/products","Đã cập nhật Profit Guard.")
+
+
+@router.get("/admin/orders", response_class=HTMLResponse)
+async def orders(request: Request, q: str = "", status: str = "", provider: str = "", page: int = 1) -> HTMLResponse:
+    data=repo.list_orders(search=q,status=status,provider=provider,page=page)
+    return templates.TemplateResponse(request=request,name="admin/orders.html",context=_base_context(request,active="orders",title="Đơn hàng",data=data,filters={"q":q,"status":status,"provider":provider}))
+
+
+@router.get("/admin/orders/{order_id}", response_class=HTMLResponse)
+async def order_view(request: Request, order_id: int) -> HTMLResponse:
+    order=repo.order_detail(order_id)
+    if not order: raise HTTPException(status_code=404,detail="Không tìm thấy đơn hàng")
+    return templates.TemplateResponse(request=request,name="admin/order_detail.html",context=_base_context(request,active="orders",title=f"Đơn {order['order_code']}",order=order))
+
+
+@router.post("/admin/orders/{order_id}/note")
+async def order_note(request: Request, order_id: int, note: str = Form(...)):
+    try: repo.add_order_note(order_id,note)
+    except ValueError as exc: return _go(f"/admin/orders/{order_id}",str(exc),error=True)
+    repo.audit("order.note",f"Thêm ghi chú cho đơn #{order_id}",entity_type="order",entity_id=str(order_id),ip_address=client_ip(request))
+    return _go(f"/admin/orders/{order_id}","Đã thêm ghi chú.")
+
+
+@router.post("/admin/orders/{order_id}/refund")
+async def order_refund(request: Request, order_id: int, reason: str = Form(...)):
+    try: result=repo.admin_refund_order(order_id,reason)
+    except ValueError as exc: return _go(f"/admin/orders/{order_id}",str(exc),error=True)
+    repo.audit("order.refund",f"Hoàn {result['amount_vnd']}đ cho đơn #{order_id}",entity_type="order",entity_id=str(order_id),metadata=result,ip_address=client_ip(request))
+    return _go(f"/admin/orders/{order_id}","Đã hoàn tiền về số dư khách hàng.")
+
+
+@router.post("/admin/orders/{order_id}/message")
+async def order_message(request: Request, order_id: int, message: str = Form(...)):
+    order=repo.order_detail(order_id)
+    if not order: return _go("/admin/orders","Không tìm thấy đơn hàng.",error=True)
+    text=str(message or "").strip()
+    if not text: return _go(f"/admin/orders/{order_id}","Nội dung tin nhắn đang trống.",error=True)
+    try:
+        async with Bot(settings.bot_token) as bot:
+            message = await bot.send_message(chat_id=int(order["telegram_id"]),text=text)
+    except Exception as exc:
+        return _go(f"/admin/orders/{order_id}",f"Không gửi được tin: {exc}",error=True)
+    repo.log_chat_message(
+        int(order["telegram_id"]),
+        direction="outbound",
+        event_type="text",
+        content=text,
+        source="admin",
+        metadata={"order_id": order_id, "message_id": getattr(message, "message_id", None)},
+    )
+    repo.audit("order.message",f"Gửi tin cho khách của đơn #{order_id}",entity_type="order",entity_id=str(order_id),ip_address=client_ip(request))
+    return _go(f"/admin/orders/{order_id}","Đã gửi tin nhắn cho khách.")
+
+
+@router.get("/admin/customers", response_class=HTMLResponse)
+async def customers(request: Request, q: str = "", segment: str = "", page: int = 1) -> HTMLResponse:
+    data=repo.list_customers(search=q,segment=segment,page=page)
+    return templates.TemplateResponse(request=request,name="admin/customers.html",context=_base_context(request,active="customers",title="Khách hàng",data=data,filters={"q":q,"segment":segment}))
+
+
+@router.get("/admin/customers/{telegram_id}", response_class=HTMLResponse)
+async def customer_view(request: Request, telegram_id: int) -> HTMLResponse:
+    customer=repo.customer_detail(telegram_id)
+    if not customer: raise HTTPException(status_code=404,detail="Không tìm thấy khách hàng")
+    return templates.TemplateResponse(request=request,name="admin/customer_detail.html",context=_base_context(request,active="customers",title=customer["user"]["full_name"],customer=customer))
+
+
+@router.post("/admin/customers/{telegram_id}/balance")
+async def customer_balance(request: Request, telegram_id: int, amount_vnd: int = Form(...), reason: str = Form(...)):
+    try: result=repo.adjust_customer_balance(telegram_id,amount_vnd,reason)
+    except ValueError as exc: return _go(f"/admin/customers/{telegram_id}",str(exc),error=True)
+    repo.audit("customer.balance_adjust",f"Điều chỉnh {amount_vnd}đ; số dư {result['before']} → {result['after']}",entity_type="customer",entity_id=str(telegram_id),metadata={**result,"reason":reason},ip_address=client_ip(request))
+    return _go(f"/admin/customers/{telegram_id}","Đã điều chỉnh số dư.")
+
+
+@router.post("/admin/customers/{telegram_id}/meta")
+async def customer_meta(request: Request, telegram_id: int, note: str = Form(""), tags: str = Form(""), is_blocked: str | None = Form(None), risk_level: str = Form("normal")):
+    repo.save_customer_meta(telegram_id,note=note,tags=tags,is_blocked=is_blocked is not None,risk_level=risk_level)
+    repo.audit("customer.meta_update","Cập nhật hồ sơ vận hành khách hàng",entity_type="customer",entity_id=str(telegram_id),metadata={"tags":tags,"blocked":is_blocked is not None,"risk":risk_level},ip_address=client_ip(request))
+    return _go(f"/admin/customers/{telegram_id}","Đã cập nhật hồ sơ khách hàng.")
+
+
+@router.post("/admin/customers/{telegram_id}/message")
+async def customer_message(request: Request, telegram_id: int, message: str = Form(...)):
+    text=str(message or "").strip()
+    if not text: return _go(f"/admin/customers/{telegram_id}","Nội dung tin nhắn đang trống.",error=True)
+    try:
+        async with Bot(settings.bot_token) as bot:
+            message = await bot.send_message(chat_id=telegram_id,text=text)
+    except Exception as exc:
+        return _go(f"/admin/customers/{telegram_id}",f"Không gửi được tin: {exc}",error=True)
+    repo.log_chat_message(
+        telegram_id,
+        direction="outbound",
+        event_type="text",
+        content=text,
+        source="admin",
+        metadata={"message_id": getattr(message, "message_id", None)},
+    )
+    repo.audit("customer.message","Gửi tin nhắn trực tiếp cho khách",entity_type="customer",entity_id=str(telegram_id),ip_address=client_ip(request))
+    return _go(f"/admin/customers/{telegram_id}","Đã gửi tin nhắn.")
+
+
+@router.get("/admin/payments", response_class=HTMLResponse)
+async def payments(request: Request, q: str = "", status: str = "", page: int = 1) -> HTMLResponse:
+    data=repo.list_payments(status=status,search=q,page=page)
+    return templates.TemplateResponse(request=request,name="admin/payments.html",context=_base_context(request,active="payments",title="Nạp tiền & đối soát",data=data,filters={"q":q,"status":status}))
+
+
+@router.get("/admin/marketing", response_class=HTMLResponse)
+async def marketing(request: Request) -> HTMLResponse:
+    data=repo.marketing_overview()
+    return templates.TemplateResponse(request=request,name="admin/marketing.html",context=_base_context(request,active="marketing",title="Marketing Automation",data=data))
+
+
+@router.get("/admin/system", response_class=HTMLResponse)
+async def system(request: Request, live: int = 0) -> HTMLResponse:
+    checks={
+        "database":{"ok":True,"detail":str(settings.database_path)},
+        "telegram":{"ok":bool(settings.bot_token),"detail":"Đã cấu hình token" if settings.bot_token else "Thiếu token"},
+        "taikhoan":{"ok":None,"detail":"Chưa chạy kiểm tra"},
+        "datammo":{"ok":None,"detail":"Chưa chạy kiểm tra"},
+        "sepay":{"ok":bool(settings.sepay_api_key),"detail":"Webhook đã có API key" if settings.sepay_api_key else "Thiếu SEPAY_API_KEY"},
+    }
+    if live:
+        try:
+            async with Bot(settings.bot_token) as bot:
+                me=await bot.get_me(); checks["telegram"]={"ok":True,"detail":f"@{me.username or me.first_name}"}
+        except Exception as exc: checks["telegram"]={"ok":False,"detail":str(exc)}
+        if settings.taikhoan_api_key:
+            try:
+                balance=await taikhoan_service.get_balance(); checks["taikhoan"]={"ok":True,"detail":json.dumps(balance,ensure_ascii=False)[:180]}
+            except Exception as exc: checks["taikhoan"]={"ok":False,"detail":str(exc)}
+        else: checks["taikhoan"]={"ok":False,"detail":"Chưa cấu hình"}
+        if settings.datammo_configured:
+            try:
+                profile=await datammo_service.get_profile(); checks["datammo"]={"ok":True,"detail":json.dumps(profile,ensure_ascii=False)[:180]}
+            except Exception as exc: checks["datammo"]={"ok":False,"detail":str(exc)}
+        else: checks["datammo"]={"ok":False,"detail":"Chưa cấu hình"}
+    audits=repo.list_audit_logs(60)
+    return templates.TemplateResponse(
+        request=request,
+        name="admin/system.html",
+        context=_base_context(
+            request,
+            active="system",
+            title="Hệ thống & an toàn",
+            checks=checks,
+            audits=audits,
+            live=bool(live),
+            provider_status=catalog_service.provider_status,
+            guard=repo.profit_guard_settings(),
+            chat_retention=repo.chat_retention_settings(),
+        ),
+    )
+
+
+@router.post("/admin/system/chat-retention")
+async def update_chat_retention(request: Request, limit_per_user: int = Form(...)):
+    cfg = repo.chat_retention_settings()
+    if int(limit_per_user) < cfg["min"] or int(limit_per_user) > cfg["max"]:
+        return _go(
+            "/admin/system",
+            f"Giới hạn phải từ {cfg['min']} đến {cfg['max']} bản ghi mỗi khách.",
+            error=True,
+        )
+    safe_limit, deleted = repo.set_chat_retention_limit(int(limit_per_user))
+    repo.audit(
+        "chat_retention.update",
+        f"Giữ tối đa {safe_limit} bản ghi chat/khách; đã dọn {deleted} bản ghi cũ",
+        entity_type="setting",
+        entity_id="chat_log_limit_per_user",
+        ip_address=client_ip(request),
+    )
+    return _go(
+        "/admin/system",
+        f"Đã đặt {safe_limit} bản ghi/khách và xóa {deleted} bản ghi cũ vượt giới hạn.",
+    )
+
+
+@router.post("/admin/system/backup")
+async def backup_database(request: Request):
+    source=Path(settings.database_path)
+    if not source.exists(): return _go("/admin/system","Chưa có database để sao lưu.",error=True)
+    backup_dir=Path(PROJECT_DIR)/"data"/"backups"; backup_dir.mkdir(parents=True,exist_ok=True)
+    target=backup_dir/f"shop-{datetime.now().strftime('%Y%m%d-%H%M%S')}.db"
+    source_conn = sqlite3.connect(source)
+    target_conn = sqlite3.connect(target)
+    try:
+        source_conn.backup(target_conn)
+    finally:
+        target_conn.close()
+        source_conn.close()
+    repo.audit("system.backup",f"Tạo bản sao lưu {target.name}",entity_type="database",entity_id=target.name,ip_address=client_ip(request))
+    return FileResponse(path=target,filename=target.name,media_type="application/octet-stream")
+
+
+@router.post("/admin/system/change-password")
+async def change_password(request: Request, current_password: str = Form(...), new_password: str = Form(...), new_password_confirm: str = Form(...)):
+    if not verify_password(current_password): return _go("/admin/system","Mật khẩu hiện tại không đúng.",error=True)
+    if new_password != new_password_confirm: return _go("/admin/system","Mật khẩu xác nhận không khớp.",error=True)
+    try: set_admin_password(new_password)
+    except ValueError as exc: return _go("/admin/system",str(exc),error=True)
+    repo.audit("admin.password_change","Đã đổi mật khẩu quản trị và vô hiệu hóa session cũ",ip_address=client_ip(request))
+    response = RedirectResponse("/login?notice=" + quote("Đã đổi mật khẩu. Hãy đăng nhập lại."), status_code=303)
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return response

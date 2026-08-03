@@ -1,15 +1,17 @@
 from __future__ import annotations
 
+import logging
 from urllib.parse import quote_plus
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
+from telegram.error import BadRequest, TelegramError
 from telegram.ext import ContextTypes
 
 from app.config import settings
 from app.database import create_topup_request, get_user_language, upsert_user
 from app.i18n import t
-from app.services.content_service import render_content
+from app.services.content_service import default_content, render_content
 from app.services.message_service import (
     begin_screen,
     send_screen_photo,
@@ -17,6 +19,43 @@ from app.services.message_service import (
     track_callback_message,
 )
 from app.utils import format_vnd, make_order_code
+
+logger = logging.getLogger(__name__)
+
+
+def _topup_guide(lang: str) -> str:
+    """Luôn trả về nội dung /nap hợp lệ, kể cả template DB bị trống/lỗi."""
+    values = {
+        "bank_id": settings.bank_id or "-",
+        "bank_account": settings.bank_account or "-",
+        "bank_account_name": settings.bank_account_name or "-",
+    }
+    text = render_content("nap", lang, **values)
+    if text and text.strip():
+        return text
+    return default_content("nap", lang).format_map(values)
+
+
+async def _send_topup_guide(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    lang: str,
+) -> None:
+    text = _topup_guide(lang)
+    try:
+        await send_screen_text(update, context, text, parse_mode=ParseMode.HTML)
+    except (BadRequest, TelegramError):
+        # Nếu template tùy chỉnh chứa HTML lỗi thì vẫn phải trả lời người dùng.
+        logger.exception("Không gửi được template /nap dạng HTML; dùng nội dung an toàn")
+        safe_text = (
+            "💳 Nạp tiền\n\n"
+            "Dùng: /nap SỐ_TIỀN\n"
+            "Ví dụ: /nap 100000\n\n"
+            f"🏦 Ngân hàng: {settings.bank_id or '-'}\n"
+            f"💳 Số tài khoản: {settings.bank_account or '-'}\n"
+            f"👤 Chủ tài khoản: {settings.bank_account_name or '-'}"
+        )
+        await send_screen_text(update, context, safe_text)
 
 
 async def topup_command(
@@ -28,15 +67,9 @@ async def topup_command(
     lang = get_user_language(user_for_lang.id) if user_for_lang else "vi"
     args = context.args or []
 
+    # /nap không có số tiền -> luôn hiện hướng dẫn, tuyệt đối không im lặng.
     if not args:
-        text = render_content(
-            "nap",
-            lang,
-            bank_id=settings.bank_id or "-",
-            bank_account=settings.bank_account or "-",
-            bank_account_name=settings.bank_account_name or "-",
-        )
-        await send_screen_text(update, context, text, parse_mode=ParseMode.HTML)
+        await _send_topup_guide(update, context, lang)
         return
 
     raw_amount = "".join(character for character in args[0] if character.isdigit())
@@ -50,12 +83,19 @@ async def topup_command(
         await send_screen_text(
             update,
             context,
-            ("Minimum top-up is 10,000đ." if lang == "en" else "最低充值金额为 10,000đ。" if lang == "zh" else "Số tiền nạp tối thiểu là 10.000đ."),
+            (
+                "Minimum top-up is 10,000đ."
+                if lang == "en"
+                else "最低充值金额为 10,000đ。"
+                if lang == "zh"
+                else "Số tiền nạp tối thiểu là 10.000đ."
+            ),
         )
         return
 
     user = update.effective_user
     if not user:
+        await send_screen_text(update, context, "Không xác định được tài khoản Telegram. Vui lòng gửi /start rồi thử lại.")
         return
 
     upsert_user(user.id, user.full_name, user.username)
@@ -93,9 +133,8 @@ async def topup_command(
             f"🏦 Ngân hàng: <b>{settings.bank_id or 'Chưa cấu hình'}</b>\n"
             f"💳 Số tài khoản: <code>{settings.bank_account or 'Chưa cấu hình'}</code>\n"
             f"👤 Chủ tài khoản: <b>{settings.bank_account_name or 'Chưa cấu hình'}</b>\n\n"
-            "Hãy chuyển đúng số tiền và nội dung để tránh nhầm đơn."
+            "Vui lòng chuyển đúng số tiền và nội dung để giao dịch được ghi nhận chính xác."
         )
-
 
     if settings.is_bank_configured:
         qr_url = (
@@ -107,20 +146,25 @@ async def topup_command(
             f"&accountName={quote_plus(settings.bank_account_name)}"
         )
 
-        await send_screen_photo(
-            update,
-            context,
-            qr_url,
-            caption=text,
-            parse_mode=ParseMode.HTML,
-        )
-    else:
-        await send_screen_text(
-            update,
-            context,
-            text,
-            parse_mode=ParseMode.HTML,
-        )
+        try:
+            await send_screen_photo(
+                update,
+                context,
+                qr_url,
+                caption=text,
+                parse_mode=ParseMode.HTML,
+            )
+            return
+        except (BadRequest, TelegramError):
+            # VietQR/Telegram lỗi tải ảnh không được phép làm /nap im lặng.
+            logger.exception("Không gửi được QR VietQR; fallback sang text")
+
+    await send_screen_text(
+        update,
+        context,
+        text,
+        parse_mode=ParseMode.HTML,
+    )
 
 
 async def topup_button(
@@ -129,16 +173,21 @@ async def topup_button(
 ) -> None:
     user = update.effective_user
     lang = get_user_language(user.id) if user else "vi"
-    text = render_content(
-        "nap",
-        lang,
-        bank_id=settings.bank_id or "-",
-        bank_account=settings.bank_account or "-",
-        bank_account_name=settings.bank_account_name or "-",
-    )
-    await update.callback_query.edit_message_text(
-        text,
-        parse_mode=ParseMode.HTML,
-        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(t("home", lang), callback_data="home")]]),
-    )
-    await track_callback_message(update, context)
+    text = _topup_guide(lang)
+    query = update.callback_query
+    if not query:
+        return
+
+    try:
+        await query.edit_message_text(
+            text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=InlineKeyboardMarkup(
+                [[InlineKeyboardButton(t("home", lang), callback_data="home")]]
+            ),
+        )
+        await track_callback_message(update, context)
+    except (BadRequest, TelegramError):
+        # Callback có thể xuất phát từ message không edit-text được hoặc template HTML lỗi.
+        logger.exception("Không edit được màn hình nạp tiền; gửi màn hình mới")
+        await _send_topup_guide(update, context, lang)

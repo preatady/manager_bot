@@ -1,0 +1,120 @@
+{% extends "admin/base.html" %}
+{% block content %}
+<div class="detail-head customer-detail-head">
+  <div>
+    <a class="back-link" href="/admin/customers">← Quay lại khách hàng</a>
+    <div class="customer-title-row">
+      <span class="customer-avatar">{{ (customer.user.full_name or 'K')[:1]|upper }}</span>
+      <div>
+        <h2>{{ customer.user.full_name }}</h2>
+        <p>@{{ customer.user.username or 'chưa có username' }} · Telegram ID {{ customer.user.telegram_id }}</p>
+      </div>
+    </div>
+  </div>
+  {% if customer.meta.is_blocked %}<span class="status large failed">Đã khóa mua</span>{% else %}<span class="status large completed">Đang hoạt động</span>{% endif %}
+</div>
+
+<div class="profile-kpis">
+  <div><small>Số dư hiện tại</small><strong>{{ customer.user.balance_vnd|vnd }}</strong></div>
+  <div><small>Tổng đã mua</small><strong>{{ customer.summary.total_spent|vnd }}</strong></div>
+  <div><small>Số đơn</small><strong>{{ customer.summary.order_count }}</strong></div>
+  <div><small>Tương tác đã lưu</small><strong>{{ customer.summary.chat_count }}</strong></div>
+</div>
+
+<section class="customer-chat-layout" id="chat-history">
+  <div class="card chat-history-card">
+    <div class="card-head chat-head">
+      <div>
+        <h3>Lịch sử trò chuyện</h3>
+        <p>Tin nhắn, command và nút khách đã bấm kể từ khi cài bản ghi lịch sử.</p>
+      </div>
+      <div class="chat-legend"><span><i class="user"></i>Khách</span><span><i class="bot"></i>Bot/Admin</span></div>
+    </div>
+    <div class="chat-timeline" id="chatTimeline">
+      {% for log in customer.chat_logs %}
+        {% if log.event_type == 'callback' %}
+        <div class="chat-event-row">
+          <span>↗ {{ log.content }}</span><time>{{ log.created_at|dt }}</time>
+        </div>
+        {% else %}
+        <div class="chat-row {{ 'outbound' if log.direction == 'outbound' else 'inbound' }}">
+          <div class="chat-bubble-wrap">
+            <div class="chat-bubble-meta">
+              <b>{% if log.direction == 'inbound' %}{{ customer.user.full_name }}{% elif log.source == 'admin' %}Admin{% else %}Tạp Hóa MMO Bot{% endif %}</b>
+              <span>{{ log.event_type|replace('_',' ') }}</span>
+            </div>
+            <div class="chat-bubble-message">{{ log.content or '—' }}</div>
+            <time>{{ log.created_at|dt }}</time>
+          </div>
+        </div>
+        {% endif %}
+      {% else %}
+      <div class="chat-empty">
+        <span>◌</span><b>Chưa có lịch sử trò chuyện</b>
+        <p>Hệ thống chỉ bắt đầu lưu từ khi patch này được cài và bot được khởi động lại.</p>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <aside class="card chat-compose-card">
+    <div class="compose-customer">
+      <span class="customer-avatar small">{{ (customer.user.full_name or 'K')[:1]|upper }}</span>
+      <div><b>Nhắn trực tiếp</b><p>Gửi qua Telegram Bot</p></div>
+      <i></i>
+    </div>
+    <form action="/admin/customers/{{ customer.user.telegram_id }}/message" method="post" class="chat-compose-form">
+      <label>Nội dung tin nhắn<textarea name="message" rows="7" maxlength="4000" placeholder="Nhập nội dung cần gửi cho khách..." required></textarea></label>
+      <div class="compose-hint"><span>Bot chỉ gửi được khi khách chưa chặn bot.</span><b>Tối đa 4.000 ký tự</b></div>
+      <button class="btn primary wide"><span>➤</span>Gửi tin nhắn</button>
+    </form>
+    <div class="chat-privacy-note"><span>✓</span><p>Lịch sử chỉ ghi tương tác giữa khách và bot này. Không thể xem chat riêng của khách với người khác.</p></div>
+  </aside>
+</section>
+
+<div class="detail-grid">
+  <section class="card">
+    <div class="card-head"><div><h3>Lịch sử đơn hàng</h3><p>50 đơn gần nhất của khách.</p></div></div>
+    <div class="table-wrap medium"><table><thead><tr><th>Mã đơn</th><th>Sản phẩm</th><th>Số tiền</th><th>Trạng thái</th><th>Ngày</th></tr></thead><tbody>
+      {% for o in customer.orders %}<tr><td><a class="mono-link" href="/admin/orders/{{ o.id }}">{{ o.order_code }}</a></td><td class="truncate">{{ o.product_name }}</td><td class="money">{{ o.total_vnd|vnd }}</td><td><span class="status {{ o.status|lower }}">{{ o.status|status_label }}</span></td><td>{{ o.created_at|dt }}</td></tr>
+      {% else %}<tr><td colspan="5"><div class="table-empty">Khách chưa có đơn.</div></td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+  <aside class="card action-card">
+    <h3>Điều hành khách hàng</h3>
+    <p>Cộng hoặc trừ số dư có ghi lại lịch sử đầy đủ.</p>
+    <form action="/admin/customers/{{ customer.user.telegram_id }}/balance" method="post" class="stack-form">
+      <label>Điều chỉnh số dư<input type="number" name="amount_vnd" placeholder="+100000 hoặc -50000" required></label>
+      <label>Lý do<input name="reason" placeholder="Ví dụ: xử lý hỗ trợ đơn lỗi" required></label>
+      <button class="btn primary wide">Xác nhận điều chỉnh</button>
+    </form>
+  </aside>
+</div>
+
+<div class="detail-grid">
+  <section class="card">
+    <div class="card-head"><div><h3>Hồ sơ vận hành</h3><p>Tag, ghi chú và mức rủi ro chỉ dành cho admin.</p></div></div>
+    <form action="/admin/customers/{{ customer.user.telegram_id }}/meta" method="post" class="form-grid">
+      <label class="full">Ghi chú<textarea name="note" rows="4">{{ customer.meta.note }}</textarea></label>
+      <label>Tags<input name="tags" value="{{ customer.meta.tags }}" placeholder="VIP, agency, cần chăm sóc"></label>
+      <label>Mức rủi ro<select name="risk_level"><option value="normal" {{ 'selected' if customer.meta.risk_level=='normal' else '' }}>Bình thường</option><option value="watch" {{ 'selected' if customer.meta.risk_level=='watch' else '' }}>Theo dõi</option><option value="high" {{ 'selected' if customer.meta.risk_level=='high' else '' }}>Cao</option></select></label>
+      <label class="check full"><input type="checkbox" name="is_blocked" {{ 'checked' if customer.meta.is_blocked else '' }}><span>Khóa khả năng mua hàng của khách này</span></label>
+      <button class="btn primary">Lưu hồ sơ</button>
+    </form>
+  </section>
+  <section class="card">
+    <div class="card-head"><div><h3>Lịch sử điều chỉnh số dư</h3><p>Mọi thay đổi thủ công đều có lý do.</p></div></div>
+    <div class="activity-list">
+      {% for a in customer.adjustments %}<div><span class="activity-icon {{ 'plus' if a.amount_vnd>0 else 'minus' }}">{{ '+' if a.amount_vnd>0 else '−' }}</span><div><b>{{ a.amount_vnd|vnd }}</b><p>{{ a.reason }}</p></div><time>{{ a.created_at|dt }}</time></div>
+      {% else %}<div class="empty compact">Chưa có điều chỉnh thủ công.</div>{% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const chatTimeline = document.getElementById('chatTimeline');
+  if (chatTimeline) chatTimeline.scrollTop = chatTimeline.scrollHeight;
+</script>
+{% endblock %}

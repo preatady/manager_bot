@@ -195,9 +195,21 @@
     .ui-dialog-backdrop{position:fixed;inset:0;z-index:2100;background:rgba(16,24,40,.36);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;padding:20px}.ui-dialog-backdrop.open{display:flex}.ui-dialog{width:min(420px,100%);border:1px solid #e0e7f0;border-radius:20px;background:#fff;box-shadow:0 28px 80px rgba(16,24,40,.23);padding:20px;animation:dialogPop .2s ease both}.ui-dialog-badge{width:42px;height:42px;border-radius:14px;background:linear-gradient(145deg,#eef4ff,#f7f2ff);color:#5d62e8;display:grid;place-items:center;font-size:19px;margin-bottom:13px}.ui-dialog h3{margin:0;font-size:17px;font-weight:800;letter-spacing:-.025em;color:#101828}.ui-dialog p{margin:8px 0 0;color:#667085;font-size:12.5px;line-height:1.6}.ui-dialog-input{width:100%;height:42px;margin-top:15px;border:1px solid #d4deeb;border-radius:11px;padding:0 12px;outline:none;font-weight:650;color:#26344c}.ui-dialog-input:focus{border-color:#8fb0ff;box-shadow:0 0 0 4px rgba(47,108,246,.10)}.ui-dialog-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:18px}.ui-dialog-actions .btn{height:39px}.ui-dialog-confirm.danger{background:#e5484d;border-color:#e5484d;color:#fff}@keyframes dialogPop{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
     .auto-panel{display:none;margin-top:12px;padding:14px;border:1px solid #dfe7f2;border-radius:13px;background:linear-gradient(180deg,#fbfdff,#f7faff)}.auto-panel.open{display:block}.auto-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.auto-title{font-size:12.8px;font-weight:800;color:#21324d}.auto-sub{font-size:10.6px;color:#73839a;line-height:1.5;margin-top:3px}.auto-switch{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:#42536c;white-space:nowrap}.auto-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}.auto-field{display:grid;gap:5px;color:#596a82;font-size:10.4px;font-weight:700}.auto-field select,.auto-field input{width:100%;height:36px;border:1px solid #d5dfeb;border-radius:9px;background:#fff;padding:0 10px;color:#26344c;font-weight:650;outline:none}.auto-field select:focus,.auto-field input:focus{border-color:#90aff5;box-shadow:0 0 0 3px rgba(47,108,246,.08)}.auto-actions{display:flex;gap:8px;margin-top:12px}.auto-actions .btn{height:37px;font-size:11.5px}.auto-status{margin-top:9px;font-size:10.4px;line-height:1.5;color:#728197}.schedule{transition:.16s ease}.schedule:hover{background:#f5f8ff;box-shadow:0 5px 15px rgba(47,108,246,.08)}
 
+  
+    /* Multi-provider */
+    .filterbar{grid-template-columns:minmax(225px,1.15fr) minmax(155px,.78fr) 135px 140px 185px 140px 118px}
+    .provider-badge{font-weight:800;letter-spacing:.015em}
+    .provider-badge.taikhoan{background:#eef4ff;color:#315fbd;border-color:#d3e1ff}
+    .provider-badge.datammo{background:#e9fbfb;color:#087f83;border-color:#c7eeee}
+    .status-dot.warn{background:#f59e0b;box-shadow:0 0 0 4px rgba(245,158,11,.12)}
+    .status-dot.off{background:#94a3b8;box-shadow:0 0 0 4px rgba(148,163,184,.12)}
+    @media(max-width:1380px){.filterbar{grid-template-columns:1fr 1fr 1fr 1fr}}
+
   </style>
+  <link rel="stylesheet" href="/static/pricing-modern.css?v=9.5">
 </head>
-<body>
+<body class="legacy-smartops-page pricing-studio-v95">
+{% include "admin/legacy_sidebar.html" %}
 <svg width="0" height="0" style="position:absolute">
   <symbol id="i-bag" viewBox="0 0 24 24"><path d="M6 8h12l-1 12H7L6 8Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 9V6a3 3 0 0 1 6 0v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="i-box" viewBox="0 0 24 24"><path d="m12 3 8 4.5-8 4.5-8-4.5L12 3Z" fill="currentColor" opacity=".9"/><path d="M4 8v8.5L12 21v-9L4 8Zm16 0-8 4v9l8-4.5V8Z" fill="currentColor" opacity=".65"/></symbol>
@@ -227,15 +239,19 @@
         <div><div class="brand-title">Tạp Hóa MMO</div><div class="brand-sub">Pricing Board</div></div>
       </div>
       <div class="top-status">
-        <div class="status-item"><span class="status-dot"></span>API Online</div>
-        <div style="width:1px;height:18px;background:var(--line)"></div>
-        <div class="status-item" style="font-size:11px;color:#42536d">taikhoan.app</div>
+        {% for provider_key, provider in provider_status.items() %}
+          <div class="status-item" title="{{ provider.error or '' }}">
+            <span class="status-dot {% if not provider.configured %}off{% elif not provider.ok %}warn{% endif %}"></span>
+            {{ provider.label }}{% if not provider.configured %} · chưa cắm{% elif not provider.ok %} · lỗi{% endif %}
+          </div>
+          {% if not loop.last %}<div style="width:1px;height:18px;background:var(--line)"></div>{% endif %}
+        {% endfor %}
       </div>
     </div>
     <div class="top-actions">
       <button class="control" type="button">VND <span style="font-size:11px;margin-left:5px">⌄</span></button>
       <form method="post" action="/refresh"><button class="btn" type="submit"><svg width="16" height="16"><use href="#i-sync"/></svg>Đồng bộ nguồn</button></form>
-      <a class="btn" href="/bot-content" style="text-decoration:none">✦ Nội dung Bot</a>
+      <a class="btn" href="/admin/content" style="text-decoration:none">✦ Nội dung Bot</a>
       <button class="btn primary" id="globalBroadcastBtn" type="button"><svg width="16" height="16"><use href="#i-mega"/></svg>Gửi tin users</button>
     </div>
   </header>
@@ -266,6 +282,7 @@
             </div>
             <input type="hidden" id="brandFilter" value="all">
           </div>
+          <select id="sourceFilter" class="field-control"><option value="all">Tất cả nguồn</option><option value="taikhoan">taikhoan.app</option><option value="datammo">DataMmo</option></select>
           <select id="stockFilter" class="field-control"><option value="all">Tất cả kho</option><option value="in">Còn hàng</option><option value="low">Sắp hết</option><option value="out">Hết hàng</option></select>
           <select id="modeFilter" class="field-control"><option value="all">Tất cả chế độ giá</option><option value="smart_auto">Smart Auto</option><option value="fixed_profit">Cộng giá trị</option><option value="percent">Cộng phần trăm</option><option value="manual">Giá cố định</option><option value="marketing_999">Marketing .999</option></select>
           <select id="sortFilter" class="field-control"><option value="newest">Mới nhất</option><option value="name">Tên A–Z</option><option value="cost_asc">Giá vốn tăng</option><option value="cost_desc">Giá vốn giảm</option><option value="price_asc">Giá bán tăng</option><option value="price_desc">Giá bán giảm</option><option value="stock_asc">Kho tăng</option><option value="stock_desc">Kho giảm</option></select>
@@ -317,9 +334,9 @@
           {% elif product.pricing_mode == 'fixed_profit' %}{% set price_label='+' ~ '{:,}'.format(product.fixed_profit_vnd or 0).replace(',', '.') ~ 'đ' %}
           {% elif product.pricing_mode == 'marketing_999' %}{% set price_label='Marketing .999' %}
           {% else %}{% set price_label='Giá cố định' %}{% endif %}
-          <div class="product-row" data-index="{{ loop.index0 }}" data-name="{{ product.name|lower }}" data-stock="{{ product.available }}" data-mode="{{ product.pricing_mode }}" data-cost="{{ product.source_vnd }}" data-price="{{ product.effective_vnd }}" data-brand="{{ brand_class }}" data-brand-label="{{ brand_label }}">
+          <div class="product-row" data-index="{{ loop.index0 }}" data-name="{{ product.name|lower }}" data-stock="{{ product.available }}" data-mode="{{ product.pricing_mode }}" data-cost="{{ product.source_vnd }}" data-price="{{ product.effective_vnd }}" data-brand="{{ brand_class }}" data-brand-label="{{ brand_label }}" data-provider="{{ product.provider }}">
             <div><input class="check row-check" type="checkbox" value="{{ product.id }}"></div>
-            <div class="product-cell"><div class="brand-icon {{ brand_class }}" data-fallback="{{ brand_mark }}">{% if brand_logo %}<img class="brand-logo" src="{{ brand_logo }}" alt="{{ cat }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.classList.add('logo-error')">{% endif %}<span class="brand-fallback"{% if not brand_logo %} style="display:block"{% endif %}>{{ brand_mark }}</span></div><div class="product-info"><div class="product-name" title="{{ product.name }}">{{ product.name }}</div><div class="badges"><span class="badge brand-badge">{{ brand_label }}</span>{% if cat != brand_label %}<span class="badge">{{ cat }}</span>{% endif %}{% if product.featured %}<span class="badge hot">Hot</span>{% endif %}</div></div></div>
+            <div class="product-cell"><div class="brand-icon {{ brand_class }}" data-fallback="{{ brand_mark }}">{% if brand_logo %}<img class="brand-logo" src="{{ brand_logo }}" alt="{{ cat }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.classList.add('logo-error')">{% endif %}<span class="brand-fallback"{% if not brand_logo %} style="display:block"{% endif %}>{{ brand_mark }}</span></div><div class="product-info"><div class="product-name" title="{{ product.name }}">{{ product.name }}</div><div class="badges"><span class="badge provider-badge {{ product.provider }}">{{ product.provider_label }}</span><span class="badge brand-badge">{{ brand_label }}</span>{% if cat != brand_label %}<span class="badge">{{ cat }}</span>{% endif %}{% if product.featured %}<span class="badge hot">Hot</span>{% endif %}</div></div></div>
             <div class="cost-price"><div class="money-main">{{ '{:,}'.format(product.source_vnd).replace(',', '.') }}đ</div><div class="money-sub">≈ {{ '%.2f'|format(product.source_usd) }} USD</div></div>
             <div><button class="pricing-trigger" type="button" data-product-id="{{ product.id }}" data-mode="{{ product.pricing_mode }}" data-value="{{ product.mode_value or '' }}"><span class="{% if product.pricing_mode != 'smart_auto' %}blue{% endif %}">{{ price_label }}</span><span>⌄</span></button><div class="pricing-helper">{% if product.pricing_mode == 'smart_auto' %}+{{ '{:,}'.format(product.profit_vnd if product.profit_vnd > 0 else 0).replace(',', '.') }}đ / min {{ '%.0f'|format(product.margin_percent if product.margin_percent > 0 else 0) }}%{% elif product.pricing_mode == 'fixed_profit' %}Tối thiểu +{{ '{:,}'.format(product.fixed_profit_vnd or 0).replace(',', '.') }}đ{% elif product.pricing_mode == 'percent' %}+{{ '%.1f'|format(product.configured_percent or 0) }}% trên vốn{% elif product.pricing_mode == 'marketing_999' %}Smart Auto → đuôi .999{% else %}Giá bán cố định{% endif %}</div></div>
             <div class="sale-price"><div class="edit-price"><div><div class="money-main">{{ '{:,}'.format(product.effective_vnd).replace(',', '.') }}đ</div><div class="money-sub">≈ {{ '%.2f'|format(product.effective_vnd / usd_to_vnd_rate) }} USD</div></div><button class="edit-mini pricing-trigger-edit" type="button" data-product-id="{{ product.id }}" data-mode="manual" data-value="{{ product.effective_vnd }}"><svg width="13" height="13"><use href="#i-edit"/></svg></button></div></div>
@@ -410,7 +427,7 @@
 <script>
   const allRows=[...document.querySelectorAll('.product-row')];
   const selected=new Set();
-  const searchInput=document.getElementById('searchInput'),brandFilter=document.getElementById('brandFilter'),brandSmart=document.getElementById('brandSmart'),brandTrigger=document.getElementById('brandTrigger'),brandTriggerText=document.getElementById('brandTriggerText'),brandPanel=document.getElementById('brandPanel'),brandOptionSearch=document.getElementById('brandOptionSearch'),brandOptionList=document.getElementById('brandOptionList'),stockFilter=document.getElementById('stockFilter'),modeFilter=document.getElementById('modeFilter'),sortFilter=document.getElementById('sortFilter'),tableScroll=document.getElementById('tableScroll');
+  const searchInput=document.getElementById('searchInput'),brandFilter=document.getElementById('brandFilter'),brandSmart=document.getElementById('brandSmart'),brandTrigger=document.getElementById('brandTrigger'),brandTriggerText=document.getElementById('brandTriggerText'),brandPanel=document.getElementById('brandPanel'),brandOptionSearch=document.getElementById('brandOptionSearch'),brandOptionList=document.getElementById('brandOptionList'),sourceFilter=document.getElementById('sourceFilter'),stockFilter=document.getElementById('stockFilter'),modeFilter=document.getElementById('modeFilter'),sortFilter=document.getElementById('sortFilter'),tableScroll=document.getElementById('tableScroll');
 
   const toastStack=document.getElementById('uiToastStack');
   function showToast(message,type='success',title='Hoàn thành'){
@@ -452,9 +469,9 @@
   }
   brandTrigger.onclick=e=>{e.stopPropagation();brandSmart.classList.toggle('open');brandTrigger.setAttribute('aria-expanded',brandSmart.classList.contains('open')?'true':'false');if(brandSmart.classList.contains('open')){brandOptionSearch.focus();buildBrandOptions()}};
   brandPanel.addEventListener('click',e=>e.stopPropagation());brandOptionSearch.addEventListener('input',()=>buildBrandOptions(brandOptionSearch.value));document.addEventListener('click',()=>{brandSmart.classList.remove('open');brandTrigger.setAttribute('aria-expanded','false')});buildBrandOptions();
-  function filteredRows(){const q=searchInput.value.toLowerCase().trim(),selectedBrand=brandFilter.value;let arr=allRows.filter(row=>{const st=Number(row.dataset.stock),md=row.dataset.mode,brand=(row.dataset.brandLabel||'');let ok=(!q||row.dataset.name.includes(q))&&(selectedBrand==='all'||brand===selectedBrand);if(stockFilter.value==='in')ok=ok&&st>0;if(stockFilter.value==='low')ok=ok&&st>0&&st<=5;if(stockFilter.value==='out')ok=ok&&st<=0;if(modeFilter.value!=='all')ok=ok&&md===modeFilter.value;return ok});arr.sort((a,b)=>{const x=sortFilter.value;if(x==='name')return a.dataset.name.localeCompare(b.dataset.name,'vi');if(x==='cost_asc')return +a.dataset.cost-+b.dataset.cost;if(x==='cost_desc')return +b.dataset.cost-+a.dataset.cost;if(x==='price_asc')return +a.dataset.price-+b.dataset.price;if(x==='price_desc')return +b.dataset.price-+a.dataset.price;if(x==='stock_asc')return +a.dataset.stock-+b.dataset.stock;if(x==='stock_desc')return +b.dataset.stock-+a.dataset.stock;return +a.dataset.index-+b.dataset.index});return arr}
+  function filteredRows(){const q=searchInput.value.toLowerCase().trim(),selectedBrand=brandFilter.value,selectedSource=sourceFilter.value;let arr=allRows.filter(row=>{const st=Number(row.dataset.stock),md=row.dataset.mode,brand=(row.dataset.brandLabel||''),provider=(row.dataset.provider||'taikhoan');let ok=(!q||row.dataset.name.includes(q))&&(selectedBrand==='all'||brand===selectedBrand)&&(selectedSource==='all'||provider===selectedSource);if(stockFilter.value==='in')ok=ok&&st>0;if(stockFilter.value==='low')ok=ok&&st>0&&st<=5;if(stockFilter.value==='out')ok=ok&&st<=0;if(modeFilter.value!=='all')ok=ok&&md===modeFilter.value;return ok});arr.sort((a,b)=>{const x=sortFilter.value;if(x==='name')return a.dataset.name.localeCompare(b.dataset.name,'vi');if(x==='cost_asc')return +a.dataset.cost-+b.dataset.cost;if(x==='cost_desc')return +b.dataset.cost-+a.dataset.cost;if(x==='price_asc')return +a.dataset.price-+b.dataset.price;if(x==='price_desc')return +b.dataset.price-+a.dataset.price;if(x==='stock_asc')return +a.dataset.stock-+b.dataset.stock;if(x==='stock_desc')return +b.dataset.stock-+a.dataset.stock;return +a.dataset.index-+b.dataset.index});return arr}
   function renderRows(){const rows=filteredRows();allRows.forEach(r=>r.style.display='none');rows.forEach(r=>r.style.display='grid');document.getElementById('totalText').textContent=rows.length;document.getElementById('emptyState').classList.toggle('show',rows.length===0);if(tableScroll)tableScroll.scrollTop=0}
-  searchInput.addEventListener('input',renderRows);[stockFilter,modeFilter,sortFilter].forEach(el=>el.addEventListener('change',renderRows));renderRows();
+  searchInput.addEventListener('input',renderRows);[sourceFilter,stockFilter,modeFilter,sortFilter].forEach(el=>el.addEventListener('change',renderRows));renderRows();
 
   function syncSelection(){document.getElementById('selectedCount').textContent=selected.size;document.querySelectorAll('.bulk-btn[data-bulk]').forEach(b=>b.disabled=selected.size===0);document.getElementById('bulkIds').value=[...selected].join(',')}
   document.querySelectorAll('.row-check').forEach(c=>c.addEventListener('change',()=>{c.checked?selected.add(c.value):selected.delete(c.value);syncSelection()}));
@@ -515,5 +532,6 @@
   const firstPromo=document.querySelector('.promo-btn');if(firstPromo)openProductDrawer(firstPromo);
   document.querySelectorAll('.toast').forEach(el=>setTimeout(()=>el.remove(),3800));
 </script>
+<script src="/static/pricing-modern.js?v=9.5"></script>
 </body>
 </html>
