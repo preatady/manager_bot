@@ -1,0 +1,46 @@
+/* Pricing v13.3.1 — preserves Atelier colors/theme; only hierarchy, density and effects. */
+.atelier-v13 .pricing-board-head{padding:20px 22px!important}
+.atelier-v13 .pricing-board-head h2{font-size:21px!important;line-height:1.2!important}
+.atelier-v13 .pricing-board-head p{font-size:11.5px!important;line-height:1.5!important}
+.atelier-v13 .pricing-workspace{grid-template-columns:minmax(0,1fr) 370px!important;gap:16px!important}
+.atelier-v13 .pricing-kpis{gap:12px!important}
+.atelier-v13 .pricing-kpi{min-height:98px!important;padding:16px 18px!important;border-radius:19px!important;transition:transform .16s ease,box-shadow .18s ease!important}
+.atelier-v13 .pricing-kpi:hover{transform:translateY(-2px);box-shadow:0 15px 32px rgba(31,33,31,.07)!important}
+.atelier-v13 .pricing-kpi small,.atelier-v13 .kpi-label{font-size:9.5px!important}
+.atelier-v13 .pricing-kpi strong,.atelier-v13 .kpi-value{font-size:25px!important}
+.atelier-v13 .filterbar{min-height:68px!important;height:auto!important;padding:12px 14px!important;gap:9px!important}
+.atelier-v13 .field-control,.atelier-v13 .brand-trigger,.atelier-v13 .export-btn{height:40px!important;font-size:11.5px!important;border-radius:12px!important;transition:transform .16s ease,box-shadow .18s ease,border-color .18s ease!important}
+.atelier-v13 .field-control:focus,.atelier-v13 .brand-trigger:focus{box-shadow:0 0 0 4px rgba(92,141,109,.09)!important}
+.atelier-v13 .export-btn:hover,.atelier-v13 .brand-trigger:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(31,33,31,.05)!important}
+.atelier-v13 .bulkbar{min-height:56px!important;padding:10px 0!important}
+.atelier-v13 .bulk-selected{font-size:11px!important}
+.atelier-v13 .bulk-btn{height:34px!important;font-size:10px!important;border-radius:11px!important;transition:transform .16s ease,box-shadow .18s ease!important}
+.atelier-v13 .bulk-btn:not(:disabled):hover{transform:translateY(-1px)!important}
+.atelier-v13 .table-head{height:46px!important;font-size:9.5px!important;letter-spacing:.065em!important}
+.atelier-v13 .product-row{min-height:68px!important;padding:8px 12px!important}
+.atelier-v13 .product-name{font-size:12.5px!important;line-height:1.4!important;font-weight:700!important}
+.atelier-v13 .badge{font-size:8.5px!important;height:19px!important}
+.atelier-v13 .money-main{font-size:14.5px!important}
+.atelier-v13 .money-sub{font-size:9px!important}
+.atelier-v13 .profit{font-size:13px!important}
+.atelier-v13 .pricing-trigger{height:34px!important;font-size:9.8px!important;border-radius:11px!important;transition:transform .16s ease,box-shadow .18s ease!important}
+.atelier-v13 .pricing-trigger:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(31,33,31,.05)!important}
+.atelier-v13 .pricing-helper{font-size:8.7px!important}
+.atelier-v13 .stock-number{font-size:11.5px!important}
+.atelier-v13 .status-pill{font-size:8.8px!important;height:23px!important}
+.atelier-v13 .icon-btn{width:31px!important;height:31px!important;border-radius:10px!important;transition:transform .16s ease,box-shadow .18s ease!important}
+.atelier-v13 .icon-btn:hover{transform:translateY(-1px)!important}
+.atelier-v13 .pricing-sidepanel{border-radius:24px!important}
+.atelier-v13 .drawer-head{min-height:58px!important}
+.atelier-v13 .drawer-title{font-size:16px!important}
+.atelier-v13 .drawer-pname{font-size:12.5px!important;line-height:1.4!important}
+.atelier-v13 .drawer-meta{font-size:9.8px!important}
+.atelier-v13 .section-label{font-size:10px!important}
+.atelier-v13 .tab{font-size:9.8px!important}
+.atelier-v13 .message-text{font-size:10.5px!important;line-height:1.65!important}
+.atelier-v13 .drawer-input,.atelier-v13 .drawer-select{height:39px!important;font-size:10.5px!important;border-radius:11px!important}
+.atelier-v13 .radio-row,.atelier-v13 .check-row{font-size:9.8px!important}
+.atelier-v13 .drawer-actions .btn,.atelier-v13 .send-actions .btn{min-height:40px!important;font-size:11px!important;border-radius:12px!important;transition:transform .16s ease,box-shadow .18s ease!important}
+.atelier-v13 .drawer-actions .btn:hover,.atelier-v13 .send-actions .btn:hover{transform:translateY(-1px)!important;box-shadow:0 10px 20px rgba(31,33,31,.07)!important}
+@media(max-width:1380px){.atelier-v13 .pricing-workspace{grid-template-columns:minmax(0,1fr) 340px!important}}
+@media(max-width:1180px){.atelier-v13 .pricing-workspace{grid-template-columns:1fr!important}.atelier-v13 .pricing-sidepanel{position:static!important;max-height:none!important}}

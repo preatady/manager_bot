@@ -1,5 +1,55 @@
-{% extends "admin/base.html" %}{% block content %}
-<div class="section-toolbar"><div><h2>Nạp tiền & đối soát</h2><p>Giao dịch chỉ cộng tiền một lần; các trường hợp sai được đưa vào hàng chờ kiểm tra.</p></div><span class="result-count">{{ data.total }} giao dịch</span></div>
-<div class="payment-stats">{% for s in data.stats %}<a href="/admin/payments?status={{ s.status }}" class="{{ 'attention' if s.status in ['unmatched','amount_mismatch','request_already_paid'] else '' }}"><small>{{ s.status|status_label }}</small><strong>{{ s.count }}</strong><em>{{ s.amount|vnd }}</em></a>{% endfor %}</div>
-<section class="card table-card"><form class="filters" method="get"><div class="search-input grow"><span>⌕</span><input name="q" value="{{ filters.q }}" placeholder="Mã nạp, nội dung CK, khách hàng..."></div><select name="status"><option value="">Tất cả trạng thái</option>{% for value,label in [('credited','Đã cộng tiền'),('unmatched','Chưa ghép khách'),('amount_mismatch','Sai số tiền'),('request_already_paid','Mã đã thanh toán')] %}<option value="{{ value }}" {{ 'selected' if filters.status==value else '' }}>{{ label }}</option>{% endfor %}</select><button class="btn primary">Lọc</button></form><div class="table-wrap tall"><table><thead><tr><th>Mã nạp</th><th>Khách hàng</th><th>Số tiền nhận</th><th>Số tiền dự kiến</th><th>Nội dung chuyển khoản</th><th>Trạng thái</th><th>Thời gian</th></tr></thead><tbody>{% for p in data["items"] %}<tr><td class="mono">{{ p.request_code or 'Không có mã' }}</td><td>{% if p.telegram_id %}<a href="/admin/customers/{{ p.telegram_id }}">{{ p.full_name or p.telegram_id }}</a><small>@{{ p.username or '—' }}</small>{% else %}<span class="muted">Chưa xác định</span>{% endif %}</td><td class="money sale">{{ p.amount_vnd|vnd }}</td><td class="money">{{ p.expected_amount|vnd if p.expected_amount else '—' }}</td><td class="truncate wide-cell" title="{{ p.transfer_content }}">{{ p.transfer_content or '—' }}</td><td><span class="status {{ p.status }}">{{ p.status|status_label }}</span></td><td>{{ p.created_at|dt }}</td></tr>{% else %}<tr><td colspan="7"><div class="table-empty">Chưa có giao dịch.</div></td></tr>{% endfor %}</tbody></table></div>{% include "admin/pagination.html" %}</section>
+{% extends "admin/base.html" %}
+{% block styles %}<link rel="stylesheet" href="/static/admin-payments-approval-v13-13.css?v=13.14">{% endblock %}
+{% block content %}
+<div class="payments-page-tabs" role="navigation" aria-label="Điều hướng nạp tiền">
+  <a href="/admin/payments/approvals">Duyệt nạp</a>
+  <a href="/admin/payments" class="active">Lịch sử giao dịch</a>
+</div>
+<div class="section-toolbar payments-toolbar">
+  <div><h2>Nạp tiền & đối soát</h2><p>{% if auto_approve_enabled %}Auto duyệt đang bật: giao dịch hợp lệ mới được cộng ví ngay.{% else %}Auto duyệt đang tắt: tiền chỉ được cộng sau khi admin duyệt.{% endif %}</p></div>
+  <div class="payments-toolbar-actions">
+    <form method="post" action="/admin/payments/auto-approval" class="auto-approval-compact {{ 'is-on' if auto_approve_enabled else 'is-off' }}">
+      <input type="hidden" name="enabled" value="{{ 0 if auto_approve_enabled else 1 }}">
+      <input type="hidden" name="return_to" value="/admin/payments">
+      <button type="submit" aria-pressed="{{ 'true' if auto_approve_enabled else 'false' }}">
+        <span><i></i>Auto duyệt</span><b>{{ 'ON' if auto_approve_enabled else 'OFF' }}</b>
+      </button>
+    </form>
+    <span class="result-count">{{ data.total }} giao dịch</span>
+    <form method="post" action="/admin/payments/reconcile" class="sepay-sync-form">
+      <button class="btn primary sepay-sync-btn" type="submit" data-loading-text="Đang đồng bộ…" {% if not sepay_sync_ready %}disabled title="Cần SEPAY_API_TOKEN"{% endif %}>
+        <span class="sync-glyph">↻</span> Đồng bộ SePay
+      </button>
+    </form>
+  </div>
+</div>
+<div class="sepay-reconcile-note {{ 'ready' if sepay_sync_ready else 'needs-token' }}">
+  <span class="sepay-note-dot"></span>
+  <div>
+    {% if sepay_sync_ready %}
+      <b>Đối soát dự phòng đang sẵn sàng</b>
+      <small>SmartOps quét {{ sepay_sync_hours }} giờ gần nhất. {% if auto_approve_enabled %}Giao dịch hợp lệ mới sẽ tự cộng tiền; giao dịch cần kiểm tra vẫn giữ nguyên để đối soát.{% else %}Giao dịch khớp sẽ vào hàng chờ duyệt, không tự cộng tiền.{% endif %}</small>
+    {% else %}
+      <b>Chưa bật đối soát chủ động</b>
+      <small>Thêm <code>SEPAY_API_TOKEN</code> vào .env để quét lại giao dịch bị lỡ webhook.</small>
+    {% endif %}
+  </div>
+</div>
+<div class="payment-stats">{% for s in data.stats %}<a href="/admin/payments?status={{ s.status }}" class="{{ 'attention' if s.status in ['pending_approval','unmatched','amount_mismatch','request_already_paid','request_pending_approval'] else '' }}"><small>{{ s.status|status_label }}</small><strong>{{ s.count }}</strong><em>{{ s.amount|vnd }}</em></a>{% endfor %}</div>
+<section class="card table-card">
+  <form class="filters" method="get">
+    <div class="search-input grow"><span>⌕</span><input name="q" value="{{ filters.q }}" placeholder="Mã nạp, nội dung CK, khách hàng..."></div>
+    <select name="status">
+      <option value="">Tất cả trạng thái</option>
+      {% for value,label in [('pending_approval','Chờ duyệt nạp'),('credited','Đã cộng tiền'),('unmatched','Chưa ghép khách'),('amount_mismatch','Sai số tiền'),('request_pending_approval','Mã đang chờ duyệt'),('request_already_paid','Mã đã thanh toán')] %}
+      <option value="{{ value }}" {{ 'selected' if filters.status==value else '' }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn primary">Lọc</button>
+  </form>
+  <div class="table-wrap tall"><table><thead><tr><th>Mã nạp</th><th>Khách hàng</th><th>Số tiền nhận</th><th>Số tiền dự kiến</th><th>Nội dung chuyển khoản</th><th>Trạng thái</th><th>Thời gian</th></tr></thead><tbody>
+  {% for p in data["items"] %}<tr><td class="mono">{{ p.request_code or 'Không có mã' }}</td><td>{% if p.telegram_id %}<a href="/admin/customers/{{ p.telegram_id }}">{{ p.full_name or p.telegram_id }}</a><small>@{{ p.username or '—' }}</small>{% else %}<span class="muted">Chưa xác định</span>{% endif %}</td><td class="money sale">{{ p.amount_vnd|vnd }}</td><td class="money">{{ p.expected_amount|vnd if p.expected_amount else '—' }}</td><td class="truncate wide-cell" title="{{ p.transfer_content }}">{{ p.transfer_content or '—' }}</td><td><span class="status {{ p.status }}">{{ p.status|status_label }}</span></td><td>{{ p.created_at|dt }}</td></tr>{% else %}<tr><td colspan="7"><div class="table-empty">Chưa có giao dịch.</div></td></tr>{% endfor %}
+  </tbody></table></div>
+  {% include "admin/pagination.html" %}
+</section>
 {% endblock %}

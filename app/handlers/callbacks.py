@@ -21,9 +21,12 @@ from app.database import get_user, get_user_language
 from app.keyboards import confirm_order_keyboard, month_keyboard
 from app.services.catalog_service import catalog_service
 from app.services.message_service import (
+    acquire_callback_slot,
     begin_screen,
     delete_trigger_message,
     forget_message,
+    safe_callback_answer,
+    safe_edit_screen,
     send_screen_text,
     send_temporary_notice,
     track_callback_message,
@@ -48,16 +51,24 @@ async def callback_router(
     user = update.effective_user
 
     if data == "noop":
-        await query.answer()
+        await safe_callback_answer(update)
         return
 
-    if data.startswith("iconpack:"):
-        await handle_icon_pack_callback(update, context)
+    # Mỗi user chỉ có một callback được xử lý tại một thời điểm. Click trùng
+    # trong lúc mạng chậm được bỏ qua, không edit UI thành màn hình lỗi.
+    slot = await acquire_callback_slot(
+        update,
+        context,
+        answer_immediately=not data.startswith("iconpack:"),
+    )
+    if slot is None:
         return
-
-    await query.answer()
 
     try:
+        if data.startswith("iconpack:"):
+            await handle_icon_pack_callback(update, context)
+            return
+
         if data.startswith("lang:"):
             _, language_code = data.split(":", 1)
             await set_language_and_open_home(update, context, language_code)
@@ -68,7 +79,12 @@ async def callback_router(
             return
 
         if data == "hot":
-            await send_hot_products(update, context, edit=True)
+            await send_hot_products(update, context, page=0, edit=True)
+            return
+
+        if data.startswith("hot:"):
+            _, page_text = data.split(":", 1)
+            await send_hot_products(update, context, page=int(page_text), edit=True)
             return
 
         if data == "categories":
@@ -109,7 +125,8 @@ async def callback_router(
             _, token = data.split(":", 1)
             product = await catalog_service.get_product(token)
             label = product.get("manual_input_type") if product else ""
-            await query.answer(
+            await safe_callback_answer(
+                update,
                 "Sản phẩm này cần thêm thông tin người nhận và chưa hỗ trợ mua tự động"
                 + (f" ({label})." if label else "."),
                 show_alert=True,
@@ -121,29 +138,35 @@ async def callback_router(
             product = await catalog_service.get_product(token)
 
             if not product:
-                await query.answer("Không tìm thấy sản phẩm.", show_alert=True)
+                await safe_callback_answer(update, "Không tìm thấy sản phẩm.", show_alert=True)
                 return
 
             if not product.get("auto_purchase_supported", True):
-                await query.answer(
+                await safe_callback_answer(
+                    update,
                     "Sản phẩm này cần thêm thông tin người nhận và chưa hỗ trợ mua tự động.",
                     show_alert=True,
                 )
                 return
 
             if product["stock"] <= 0:
-                await query.answer("Sản phẩm đang hết hàng.", show_alert=True)
+                await safe_callback_answer(update, "Sản phẩm đang hết hàng.", show_alert=True)
                 return
 
             quantity = max(1, int(quantity_text))
 
             if product.get("requires_slot_months"):
-                await query.edit_message_text(
+                await safe_edit_screen(
+                    update,
+                    context,
                     "📆 <b>CHỌN THỜI HẠN</b>\n\nChọn thời hạn bạn muốn mua:",
                     parse_mode=ParseMode.HTML,
-                    reply_markup=month_keyboard(product, quantity, get_user_language(user.id) if user else "vi"),
+                    reply_markup=month_keyboard(
+                        product,
+                        quantity,
+                        get_user_language(user.id) if user else "vi",
+                    ),
                 )
-                await track_callback_message(update, context)
                 return
 
             if product.get("requires_email"):
@@ -153,14 +176,15 @@ async def callback_router(
                     "slot_months": None,
                 }
 
-                await query.edit_message_text(
+                await safe_edit_screen(
+                    update,
+                    context,
                     "📧 <b>NHẬP EMAIL NHẬN SẢN PHẨM</b>\n\n"
                     "Gửi email nhận sản phẩm trong một tin nhắn.\n"
                     "Ví dụ: <code>name@gmail.com</code>\n\n"
                     "Gửi /cancel để hủy.",
                     parse_mode=ParseMode.HTML,
                 )
-                await track_callback_message(update, context)
                 return
 
             await _show_confirm(
@@ -182,14 +206,15 @@ async def callback_router(
                 "slot_months": int(month_text),
             }
 
-            await query.edit_message_text(
+            await safe_edit_screen(
+                update,
+                context,
                 "📧 <b>NHẬP EMAIL NHẬN SẢN PHẨM</b>\n\n"
                 "Gửi email nhận sản phẩm trong một tin nhắn.\n"
                 "Ví dụ: <code>name@gmail.com</code>\n\n"
                 "Gửi /cancel để hủy.",
                 parse_mode=ParseMode.HTML,
             )
-            await track_callback_message(update, context)
             return
 
         if data.startswith("confirm:"):
@@ -198,8 +223,10 @@ async def callback_router(
             user = update.effective_user
 
             if not product or not user:
-                await query.edit_message_text(
-                    "Phiên mua hàng không còn hợp lệ. Vui lòng mở lại sản phẩm."
+                await safe_edit_screen(
+                    update,
+                    context,
+                    "Phiên mua hàng không còn hợp lệ. Vui lòng mở lại sản phẩm.",
                 )
                 return
 
@@ -208,14 +235,18 @@ async def callback_router(
             slot_months = int(month_text) if int(month_text) > 0 else None
 
             if product.get("requires_email") and not customer_email:
-                await query.edit_message_text(
-                    "Sản phẩm này cần email nhận hàng. Vui lòng mở lại sản phẩm và bấm Mua ngay."
+                await safe_edit_screen(
+                    update,
+                    context,
+                    "Sản phẩm này cần email nhận hàng. Vui lòng mở lại sản phẩm và bấm Mua ngay.",
                 )
                 return
 
             if product.get("requires_slot_months") and not slot_months:
-                await query.edit_message_text(
-                    "Sản phẩm này cần chọn thời hạn. Vui lòng mở lại sản phẩm."
+                await safe_edit_screen(
+                    update,
+                    context,
+                    "Sản phẩm này cần chọn thời hạn. Vui lòng mở lại sản phẩm.",
                 )
                 return
 
@@ -223,16 +254,18 @@ async def callback_router(
             lock = locks.setdefault(user.id, asyncio.Lock())
 
             if lock.locked():
-                await query.answer(
+                await safe_callback_answer(
+                    update,
                     "Một đơn hàng khác đang được xử lý. Vui lòng chờ.",
                     show_alert=True,
                 )
                 return
 
             async with lock:
-                await query.edit_message_text(
-                    "⏳ Đang xử lý đơn hàng...\n"
-                    "Vui lòng không bấm lại nút mua."
+                await safe_edit_screen(
+                    update,
+                    context,
+                    "⏳ Đang xử lý đơn hàng...\nVui lòng không bấm lại nút mua.",
                 )
 
                 try:
@@ -244,24 +277,30 @@ async def callback_router(
                         slot_months=slot_months,
                     )
                 except OrderError as exc:
-                    await query.edit_message_text(
+                    await safe_edit_screen(
+                        update,
+                        context,
                         "❌ <b>KHÔNG THỂ MUA HÀNG</b>\n\n" + str(exc),
                         parse_mode=ParseMode.HTML,
                     )
-                    await track_callback_message(update, context)
                     return
 
                 context.user_data.pop("confirmed_purchase", None)
                 context.user_data.pop("pending_purchase", None)
 
-                await query.edit_message_text(
+                delivery_message = await safe_edit_screen(
+                    update,
+                    context,
                     str(result["delivery_text"]),
                     parse_mode=ParseMode.HTML,
                     disable_web_page_preview=True,
                 )
 
-                # Bảo vệ thông tin tài khoản/mật khẩu khỏi cleanup tự động.
-                if query.message:
+                # Bảo vệ đúng message chứa tài khoản/mật khẩu, kể cả khi callback
+                # cũ đã mất và safe_edit_screen phải gửi một message mới.
+                if delivery_message:
+                    forget_message(context, delivery_message.message_id)
+                elif query.message:
                     forget_message(context, query.message.message_id)
             return
 
@@ -270,17 +309,23 @@ async def callback_router(
             await show_order_detail(update, context, int(order_id_text))
             return
 
-        await query.answer("Chức năng này hiện chưa được hỗ trợ.", show_alert=True)
+        await safe_callback_answer(
+            update,
+            "Chức năng này hiện chưa được hỗ trợ.",
+            show_alert=True,
+        )
 
     except Exception:
-        logger.exception("Callback error")
-        try:
-            await query.edit_message_text(
-                "❌ Có lỗi xảy ra. Vui lòng quay lại trang chủ và thử lại."
-            )
-            await track_callback_message(update, context)
-        except Exception:
-            pass
+        logger.exception("Callback error: data=%s user=%s", data, getattr(user, "id", None))
+        # Không được ghi đè màn hình đang dùng bằng một lỗi chung. Người dùng có
+        # thể bấm lại sau khi mạng ổn định mà không mất message hiện tại.
+        await safe_callback_answer(
+            update,
+            "Kết nối đang chậm hoặc thao tác đã hết hạn. Vui lòng bấm lại.",
+            show_alert=True,
+        )
+    finally:
+        slot.release()
 
 
 async def _show_confirm(
@@ -300,8 +345,10 @@ async def _show_confirm(
     lang = get_user_language(user.id)
 
     if not db_user:
-        await update.callback_query.edit_message_text(
-            "Vui lòng gửi /start trước khi mua hàng."
+        await safe_edit_screen(
+            update,
+            context,
+            "Vui lòng gửi /start trước khi mua hàng.",
         )
         return
 
@@ -309,7 +356,9 @@ async def _show_confirm(
         "customer_email": customer_email,
     }
 
-    await update.callback_query.edit_message_text(
+    await safe_edit_screen(
+        update,
+        context,
         confirm_order_text(
             user=db_user,
             product=product,
@@ -326,7 +375,6 @@ async def _show_confirm(
             lang=lang,
         ),
     )
-    await track_callback_message(update, context)
 
 
 async def handle_pending_email(

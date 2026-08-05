@@ -1,0 +1,208 @@
+/* SmartOps v13.7 — reference-inspired typography/layout/effects.
+   IMPORTANT: this layer intentionally does NOT redefine theme colors.
+   It consumes the existing v13.6 palette so the original light theme stays intact. */
+
+body.atelier-v13{
+  --v137-ease:cubic-bezier(.2,.8,.2,1);
+  --v137-fast:140ms;
+  --v137-base:190ms;
+  --v137-slow:260ms;
+  font-family:Inter,"Segoe UI",system-ui,sans-serif!important;
+  text-rendering:optimizeLegibility;
+  -webkit-font-smoothing:antialiased;
+  font-synthesis-weight:none;
+}
+
+/* ---------- Typography rhythm ---------- */
+body.atelier-v13 .page-identity h1{
+  font-size:18px!important;
+  font-weight:600!important;
+  line-height:1.15!important;
+  letter-spacing:-.022em!important;
+}
+body.atelier-v13 .page-identity .eyebrow{
+  font-size:10.5px!important;
+  font-weight:500!important;
+  letter-spacing:.075em!important;
+}
+body.atelier-v13 .ops-hero-reference .ops-kicker,
+body.atelier-v13 .card-eyebrow{
+  font-size:10.5px!important;
+  font-weight:600!important;
+  letter-spacing:.065em!important;
+}
+body.atelier-v13 .ops-hero-reference h2{
+  max-width:650px!important;
+  margin:12px 0 10px!important;
+  font-family:Inter,"Segoe UI",system-ui,sans-serif!important;
+  font-size:46px!important;
+  font-weight:600!important;
+  line-height:1.055!important;
+  letter-spacing:-.035em!important;
+  color:var(--v136-text)!important;
+  text-wrap:balance;
+}
+body.atelier-v13 .ops-hero-reference h2 span{font-weight:500!important}
+body.atelier-v13 .ops-hero-reference p{
+  max-width:610px!important;
+  font-size:13.5px!important;
+  font-weight:400!important;
+  line-height:1.62!important;
+  color:var(--v136-text-2)!important;
+}
+body.atelier-v13 .card-head h3,
+body.atelier-v13 .table-title-row h3{
+  font-size:17px!important;
+  font-weight:600!important;
+  letter-spacing:-.022em!important;
+}
+
+/* ---------- Shell proportions: reference layout without recoloring ---------- */
+body.atelier-v13 .sidebar{padding-top:22px!important}
+body.atelier-v13 .brand{padding-bottom:23px!important}
+body.atelier-v13 .brand-mark{width:38px!important;height:38px!important;border-radius:10px!important}
+body.atelier-v13 .brand-copy strong{font-size:15.5px!important;font-weight:600!important}
+body.atelier-v13 .brand-copy small{font-size:9.5px!important;font-weight:500!important;letter-spacing:.065em!important}
+body.atelier-v13 .nav{gap:4px!important}
+body.atelier-v13 .nav-section{margin-top:16px!important;margin-bottom:5px!important}
+body.atelier-v13 .nav-item{
+  min-height:39px!important;
+  border-radius:9px!important;
+  transition:background var(--v137-fast) var(--v137-ease),border-color var(--v137-fast) var(--v137-ease),color var(--v137-fast) var(--v137-ease),box-shadow var(--v137-fast) var(--v137-ease)!important;
+}
+body.atelier-v13 .nav-item .nav-icon{transition:color var(--v137-fast) var(--v137-ease),transform var(--v137-fast) var(--v137-ease)!important}
+body.atelier-v13 .nav-item:hover .nav-icon{transform:translateX(1px)}
+body.atelier-v13 .nav-item.active .nav-icon{transform:none}
+
+body.atelier-v13 .topbar{min-height:70px!important}
+body.atelier-v13 .command-search{max-width:440px!important;height:42px!important;border-radius:10px!important}
+body.atelier-v13 .top-actions{gap:8px!important}
+
+/* ---------- Hero composition inspired by reference screenshot ---------- */
+body.atelier-v13 .ops-hero-reference{
+  position:relative!important;
+  display:grid!important;
+  grid-template-columns:minmax(430px,1.15fr) minmax(380px,.85fr)!important;
+  grid-template-areas:"copy stage" "copy actions"!important;
+  gap:16px 32px!important;
+  align-items:center!important;
+  min-height:238px!important;
+  padding:30px 30px!important;
+  overflow:hidden!important;
+  isolation:isolate;
+}
+body.atelier-v13 .ops-hero-reference:before{
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+  background:radial-gradient(520px circle at 72% 38%,rgba(95,117,167,.055),transparent 64%);
+}
+body.atelier-v13 .ops-hero-reference .ops-hero-copy{grid-area:copy;align-self:center}
+body.atelier-v13 .ops-hero-reference .ops-hero-actions{grid-area:actions;justify-self:end;align-self:end;display:flex!important;gap:9px!important}
+body.atelier-v13 .ops-hero-reference .ops-hero-actions .btn{height:42px!important;padding:0 15px!important;border-radius:9px!important;font-weight:500!important}
+body.atelier-v13 .ops-hero-reference .ops-hero-actions .btn i{font-style:normal;transition:transform var(--v137-fast) var(--v137-ease)}
+body.atelier-v13 .ops-hero-reference .ops-hero-actions .btn:hover i{transform:translateX(2px)}
+
+.hero-signal-stage{
+  grid-area:stage;position:relative;justify-self:end;width:min(100%,470px);height:126px;perspective:1000px;transform-style:preserve-3d;
+}
+.hero-signal-card{
+  position:absolute;display:grid;align-content:center;gap:4px;
+  width:190px;min-height:94px;padding:14px 15px;
+  border:1px solid var(--v136-border);border-radius:12px;background:var(--v136-surface);
+  box-shadow:0 1px 2px rgba(16,24,40,.04),0 12px 28px rgba(16,24,40,.055);
+  transform-style:preserve-3d;will-change:transform;
+  transition:transform var(--v137-slow) var(--v137-ease),box-shadow var(--v137-slow) var(--v137-ease),border-color var(--v137-base) ease;
+}
+.hero-signal-card small{font-size:10.5px;font-weight:500;color:var(--v136-text-2)}
+.hero-signal-card strong{font-size:23px;font-weight:600;letter-spacing:-.025em;color:var(--v136-text);font-variant-numeric:tabular-nums}
+.hero-signal-card>span:not(.hero-signal-status){font-size:10.5px;font-weight:500;color:var(--v136-text-2)}
+.hero-signal-status{display:inline-flex;align-items:center;width:max-content;margin-top:3px;padding:3px 6px;border-radius:6px;font-size:9.5px;font-weight:600;background:var(--v136-success-soft);color:var(--v136-success)}
+.signal-revenue{left:5px;top:23px;transform:rotate(-4deg) translateZ(0)}
+.signal-profit{left:145px;top:3px;z-index:3;transform:rotate(2deg) translateZ(16px)}
+.signal-orders{right:0;top:27px;z-index:2;transform:rotate(4deg) translateZ(8px)}
+.signal-profit.is-negative strong{color:var(--v136-danger)}
+.signal-profit.is-positive strong{color:var(--v136-success)}
+.hero-signal-stage:hover .hero-signal-card{border-color:var(--v136-border-strong);box-shadow:0 1px 2px rgba(16,24,40,.04),0 16px 32px rgba(16,24,40,.07)}
+
+/* ---------- KPI cards: same colors, reference-like proportions ---------- */
+body.atelier-v13 .primary-kpis{gap:10px!important;margin-top:14px!important}
+body.atelier-v13 .metric-card{
+  min-height:116px!important;padding:15px 16px!important;border-radius:12px!important;
+  transition:transform var(--v137-base) var(--v137-ease),border-color var(--v137-base) ease,box-shadow var(--v137-base) var(--v137-ease)!important;
+}
+body.atelier-v13 .metric-card:hover{transform:translateY(-2px)!important}
+body.atelier-v13 .metric-card .metric-icon{width:38px!important;height:38px!important;border-radius:10px!important;transition:transform var(--v137-base) var(--v137-ease)}
+body.atelier-v13 .metric-card:hover .metric-icon{transform:translateY(-1px)}
+body.atelier-v13 .metric-label{font-size:12px!important;font-weight:500!important}
+body.atelier-v13 .metric-card .metric-value,
+body.atelier-v13 .metric-card>strong{margin-top:10px!important;font-size:31px!important;font-weight:600!important;line-height:1!important;letter-spacing:-.03em!important}
+body.atelier-v13 .metric-footer{font-size:10.8px!important}
+body.atelier-v13 .metric-signal{font-size:9.5px!important}
+
+/* ---------- Main panels: more pronounced hierarchy, same palette ---------- */
+body.atelier-v13 .ops-bento{grid-template-columns:minmax(0,2.08fr) minmax(315px,.82fr)!important;gap:12px!important;margin-top:12px!important}
+body.atelier-v13 .ops-chart-card,body.atelier-v13 .ops-alert-card{border-radius:13px!important}
+body.atelier-v13 .ops-chart-card{min-height:344px!important}
+body.atelier-v13 .ops-alert-card{min-height:344px!important}
+body.atelier-v13 .card-head.clean-head{padding:20px 22px 10px!important}
+body.atelier-v13 .chart-v10{height:276px!important}
+body.atelier-v13 .refined-alerts{padding:8px 16px 16px!important}
+body.atelier-v13 .refined-alerts .alert-item{border-radius:9px!important;transition:background var(--v137-fast) ease,border-color var(--v137-fast) ease,transform var(--v137-fast) var(--v137-ease),box-shadow var(--v137-fast) ease!important}
+body.atelier-v13 .refined-alerts .alert-item:hover{transform:translateY(-1px)!important}
+
+/* ---------- Secondary cards ---------- */
+body.atelier-v13 .secondary-metrics{gap:10px!important;margin-top:10px!important}
+body.atelier-v13 .secondary-metric{min-height:82px!important;border-radius:11px!important;padding:13px 14px!important}
+body.atelier-v13 .secondary-metric strong{font-size:19px!important;font-weight:600!important}
+body.atelier-v13 .secondary-icon{transition:transform var(--v137-base) var(--v137-ease)}
+body.atelier-v13 .secondary-metric:hover .secondary-icon{transform:translateY(-1px)}
+
+/* ---------- Button feel from reference, colors untouched ---------- */
+body.atelier-v13 .btn,body.atelier-v13 .top-pricing-btn,body.atelier-v13 .icon-button{
+  transition:transform var(--v137-fast) var(--v137-ease),box-shadow var(--v137-fast) var(--v137-ease),background var(--v137-fast) ease,border-color var(--v137-fast) ease,color var(--v137-fast) ease!important;
+}
+body.atelier-v13 .btn:hover,body.atelier-v13 .top-pricing-btn:hover,body.atelier-v13 .icon-button:hover{transform:translateY(-1px)!important}
+body.atelier-v13 .btn:active,body.atelier-v13 .top-pricing-btn:active,body.atelier-v13 .icon-button:active{transform:translateY(0)!important;transition-duration:80ms!important}
+
+/* ---------- Recent table ---------- */
+body.atelier-v13 .recent-orders-v10{border-radius:12px!important}
+body.atelier-v13 tbody tr{transition:background var(--v137-fast) ease,box-shadow var(--v137-fast) ease!important}
+body.atelier-v13 tbody tr:hover{box-shadow:inset 2px 0 0 var(--v136-border-strong)!important}
+
+/* ---------- Refined entrance motion ---------- */
+@keyframes v137Rise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+body.atelier-v13 .ops-hero-reference.ui-enter,
+body.atelier-v13 .primary-kpis.ui-enter,
+body.atelier-v13 .ops-bento.ui-enter,
+body.atelier-v13 .secondary-metrics.ui-enter,
+body.atelier-v13 .recent-orders-v10.ui-enter{animation:v137Rise 360ms var(--v137-ease) both!important}
+body.atelier-v13 .ui-enter-2{animation-delay:40ms!important}
+body.atelier-v13 .ui-enter-3{animation-delay:75ms!important}
+body.atelier-v13 .ui-enter-4{animation-delay:105ms!important}
+body.atelier-v13 .ui-enter-5{animation-delay:135ms!important}
+
+@media(max-width:1460px){
+  body.atelier-v13 .ops-hero-reference{grid-template-columns:minmax(390px,1fr) minmax(330px,.78fr)!important;padding:26px!important}
+  body.atelier-v13 .ops-hero-reference h2{font-size:41px!important}
+  .hero-signal-stage{transform:scale(.92);transform-origin:right center}
+}
+@media(max-width:1180px){
+  body.atelier-v13 .ops-hero-reference{grid-template-columns:1fr!important;grid-template-areas:"copy" "stage" "actions"!important;min-height:auto!important}
+  .hero-signal-stage{justify-self:start!important;width:min(100%,520px);transform:none}
+  body.atelier-v13 .ops-hero-reference .ops-hero-actions{justify-self:start!important}
+  body.atelier-v13 .ops-bento{grid-template-columns:1fr!important}
+}
+@media(max-width:760px){
+  body.atelier-v13 .ops-hero-reference{padding:20px!important}
+  body.atelier-v13 .ops-hero-reference h2{font-size:34px!important;line-height:1.08!important}
+  .hero-signal-stage{height:auto;display:grid;grid-template-columns:1fr;gap:8px}
+  .hero-signal-card{position:static;width:100%;min-height:78px;transform:none!important}
+  body.atelier-v13 .metric-card .metric-value,body.atelier-v13 .metric-card>strong{font-size:28px!important}
+}
+@media(prefers-reduced-motion:reduce){
+  body.atelier-v13 .ops-hero-reference.ui-enter,
+  body.atelier-v13 .primary-kpis.ui-enter,
+  body.atelier-v13 .ops-bento.ui-enter,
+  body.atelier-v13 .secondary-metrics.ui-enter,
+  body.atelier-v13 .recent-orders-v10.ui-enter{animation:none!important}
+  .hero-signal-card,body.atelier-v13 *{transition-duration:.001ms!important;scroll-behavior:auto!important}
+}

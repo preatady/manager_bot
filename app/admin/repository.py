@@ -76,6 +76,21 @@ def initialize_admin_database() -> None:
             """
         )
 
+        # v13.1: idempotency key for manual balance credits. This prevents
+        # a slow/double submit from crediting the same user twice.
+        balance_columns = {
+            str(row["name"]) for row in conn.execute("PRAGMA table_info(admin_balance_adjustments)").fetchall()
+        }
+        if "request_id" not in balance_columns:
+            conn.execute("ALTER TABLE admin_balance_adjustments ADD COLUMN request_id TEXT")
+        conn.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_balance_request
+            ON admin_balance_adjustments(request_id)
+            WHERE request_id IS NOT NULL AND request_id <> ''
+            """
+        )
+
         defaults = {
             "profit_guard_mode": "warn",
             "profit_guard_min_vnd": "5000",
@@ -83,6 +98,10 @@ def initialize_admin_database() -> None:
             # 200 sự kiện ≈ khoảng 100 lượt hỏi/đáp. Đủ để CSKH tra cứu gần đây
             # nhưng vẫn giữ database nhỏ. Có thể đổi trong Hệ thống > Lưu lịch sử chat.
             "chat_log_limit_per_user": "200",
+            # OFF mặc định để giữ quy trình duyệt nạp thủ công an toàn.
+            # Khi bật, chỉ giao dịch SePay MỚI khớp đúng mã + số tiền mới
+            # được cộng tự động; hàng chờ cũ vẫn cần admin duyệt.
+            "sepay_auto_approve": "0",
         }
         for key, value in defaults.items():
             conn.execute(
@@ -114,6 +133,17 @@ def set_setting(key: str, value: str) -> None:
             """,
             (str(key), str(value), utc_now_iso()),
         )
+
+
+def sepay_auto_approve_enabled() -> bool:
+    """Trạng thái auto duyệt nạp, lưu bền trong admin_settings."""
+    return get_setting("sepay_auto_approve", "0").strip().lower() in {
+        "1", "true", "yes", "on", "enabled", "enable"
+    }
+
+
+def set_sepay_auto_approve(enabled: bool) -> None:
+    set_setting("sepay_auto_approve", "1" if enabled else "0")
 
 
 def audit(
@@ -339,11 +369,20 @@ def dashboard_metrics() -> dict[str, Any]:
             conn,
             "SELECT COALESCE(SUM(amount_vnd),0) FROM sepay_transactions WHERE status='credited' AND substr(created_at,1,10)=?",
             (today,),
-        )
-        payment_attention = _scalar(
+        ) + _scalar(
             conn,
-            "SELECT COUNT(*) FROM sepay_transactions WHERE status IN ('unmatched','amount_mismatch','request_already_paid')",
+            "SELECT COALESCE(SUM(amount_vnd),0) FROM admin_balance_adjustments WHERE amount_vnd>0 AND substr(created_at,1,10)=?",
+            (today,),
         )
+        payment_pending_approval = _scalar(
+            conn,
+            "SELECT COUNT(*) FROM sepay_transactions WHERE status='pending_approval'",
+        )
+        payment_review_issues = _scalar(
+            conn,
+            "SELECT COUNT(*) FROM sepay_transactions WHERE status IN ('unmatched','amount_mismatch','request_already_paid','request_pending_approval')",
+        )
+        payment_attention = payment_pending_approval + payment_review_issues
         completed_today = _scalar(
             conn,
             f"SELECT COUNT(*) FROM bot_orders WHERE lower(status) IN ({completed_placeholders}) AND substr(created_at,1,10)=?",
@@ -416,6 +455,8 @@ def dashboard_metrics() -> dict[str, Any]:
         "profit_today": profit_today,
         "topup_today": topup_today,
         "payment_attention": payment_attention,
+        "payment_pending_approval": payment_pending_approval,
+        "payment_review_issues": payment_review_issues,
         "completed_today": completed_today,
         "success_rate": success_rate,
         "products_total": products_total,
@@ -541,8 +582,17 @@ def list_customers(*, search: str = "", segment: str = "", page: int = 1, per_pa
             FROM bot_orders GROUP BY telegram_id
         ) s ON s.telegram_id=u.telegram_id
         LEFT JOIN (
-            SELECT telegram_id, SUM(CASE WHEN status='credited' THEN amount_vnd ELSE 0 END) total_topup
-            FROM sepay_transactions GROUP BY telegram_id
+            SELECT telegram_id, SUM(amount_vnd) total_topup
+            FROM (
+                SELECT telegram_id, amount_vnd
+                FROM sepay_transactions
+                WHERE status='credited'
+                UNION ALL
+                SELECT telegram_id, amount_vnd
+                FROM admin_balance_adjustments
+                WHERE amount_vnd>0
+            ) all_topups
+            GROUP BY telegram_id
         ) p ON p.telegram_id=u.telegram_id
         LEFT JOIN admin_customer_meta m ON m.telegram_id=u.telegram_id
     """
@@ -577,8 +627,11 @@ def customer_detail(telegram_id: int) -> dict[str, Any] | None:
             FROM bot_orders WHERE telegram_id=?
         """, (int(telegram_id),)).fetchone()
         chat_count=_scalar(conn, "SELECT COUNT(*) FROM admin_chat_logs WHERE telegram_id=?", (int(telegram_id),))
+        sepay_topup=_scalar(conn, "SELECT COALESCE(SUM(amount_vnd),0) FROM sepay_transactions WHERE telegram_id=? AND status='credited'", (int(telegram_id),))
+        manual_topup=_scalar(conn, "SELECT COALESCE(SUM(amount_vnd),0) FROM admin_balance_adjustments WHERE telegram_id=? AND amount_vnd>0", (int(telegram_id),))
     summary_data=dict(summary)
     summary_data["chat_count"]=chat_count
+    summary_data["total_topup"]=sepay_topup+manual_topup
     return {
         "user":dict(user),
         "meta":dict(meta) if meta else {"note":"","tags":"","is_blocked":0,"risk_level":"normal"},
@@ -591,20 +644,62 @@ def customer_detail(telegram_id: int) -> dict[str, Any] | None:
     }
 
 
-def adjust_customer_balance(telegram_id: int, amount_vnd: int, reason: str) -> dict[str, Any]:
-    amount_vnd=int(amount_vnd); reason=str(reason or "").strip()
-    if amount_vnd == 0: raise ValueError("Số tiền điều chỉnh phải khác 0.")
-    if len(reason) < 3: raise ValueError("Hãy nhập lý do điều chỉnh.")
-    now=utc_now_iso()
+def adjust_customer_balance(
+    telegram_id: int,
+    amount_vnd: int,
+    reason: str,
+    *,
+    request_id: str = "",
+) -> dict[str, Any]:
+    amount_vnd = int(amount_vnd)
+    reason = str(reason or "").strip()
+    request_id = str(request_id or "").strip()[:120]
+    if amount_vnd == 0:
+        raise ValueError("Số tiền điều chỉnh phải khác 0.")
+    now = utc_now_iso()
     with connection() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        row=conn.execute("SELECT balance_vnd FROM bot_users WHERE telegram_id=?", (int(telegram_id),)).fetchone()
-        if not row: raise ValueError("Không tìm thấy khách hàng.")
-        before=int(row["balance_vnd"] or 0); after=before+amount_vnd
-        if after < 0: raise ValueError("Số dư sau điều chỉnh không được âm.")
-        conn.execute("UPDATE bot_users SET balance_vnd=?, updated_at=? WHERE telegram_id=?", (after,now,int(telegram_id)))
-        conn.execute("INSERT INTO admin_balance_adjustments(telegram_id,amount_vnd,balance_before,balance_after,reason,created_at) VALUES (?,?,?,?,?,?)", (int(telegram_id),amount_vnd,before,after,reason[:500],now))
-    return {"before":before,"after":after,"amount_vnd":amount_vnd}
+
+        # An idempotency key is only used by operations that explicitly pass it.
+        # If the same form is submitted again because the browser/server was slow,
+        # return the original result instead of applying the money twice.
+        if request_id:
+            previous = conn.execute(
+                """
+                SELECT telegram_id, amount_vnd, balance_before, balance_after
+                FROM admin_balance_adjustments
+                WHERE request_id = ?
+                """,
+                (request_id,),
+            ).fetchone()
+            if previous:
+                return {
+                    "before": int(previous["balance_before"]),
+                    "after": int(previous["balance_after"]),
+                    "amount_vnd": int(previous["amount_vnd"]),
+                    "duplicate": True,
+                }
+
+        row = conn.execute(
+            "SELECT balance_vnd FROM bot_users WHERE telegram_id=?", (int(telegram_id),)
+        ).fetchone()
+        if not row:
+            raise ValueError("Không tìm thấy khách hàng.")
+        before = int(row["balance_vnd"] or 0)
+        after = before + amount_vnd
+        conn.execute(
+            "UPDATE bot_users SET balance_vnd=?, updated_at=? WHERE telegram_id=?",
+            (after, now, int(telegram_id)),
+        )
+        conn.execute(
+            """
+            INSERT INTO admin_balance_adjustments(
+                telegram_id, amount_vnd, balance_before, balance_after, reason, created_at, request_id
+            ) VALUES (?,?,?,?,?,?,?)
+            """,
+            (int(telegram_id), amount_vnd, before, after, reason[:500], now, request_id or None),
+        )
+    return {"before": before, "after": after, "amount_vnd": amount_vnd, "duplicate": False}
 
 
 def save_customer_meta(telegram_id: int, *, note: str, tags: str, is_blocked: bool, risk_level: str) -> None:
@@ -628,6 +723,28 @@ def is_customer_blocked(telegram_id: int) -> bool:
         # Bot van mua duoc neu admin migration chua kip chay. Web server se
         # tu tao bang khi khoi dong; day la fallback an toan cho bot process.
         return False
+
+
+def list_pending_topup_approvals(*, search: str = "", page: int = 1, per_page: int = 30) -> dict[str, Any]:
+    clauses = ["s.status='pending_approval'"]
+    params: list[Any] = []
+    if search:
+        like = f"%{search.strip()}%"
+        clauses.append("(s.request_code LIKE ? OR s.transfer_content LIKE ? OR u.full_name LIKE ? OR u.username LIKE ? OR CAST(s.telegram_id AS TEXT) LIKE ?)")
+        params.extend([like, like, like, like, like])
+    where = " WHERE " + " AND ".join(clauses)
+    page=max(1,int(page)); per_page=max(10,min(100,int(per_page)))
+    with connection() as conn:
+        total=_scalar(conn,"SELECT COUNT(*) FROM sepay_transactions s LEFT JOIN bot_users u ON u.telegram_id=s.telegram_id"+where,tuple(params))
+        amount=_scalar(conn,"SELECT COALESCE(SUM(s.amount_vnd),0) FROM sepay_transactions s LEFT JOIN bot_users u ON u.telegram_id=s.telegram_id"+where,tuple(params))
+        rows=conn.execute("""
+            SELECT s.*, u.full_name, u.username, u.balance_vnd current_balance,
+                   t.amount_vnd expected_amount, t.status topup_status
+            FROM sepay_transactions s
+            LEFT JOIN bot_users u ON u.telegram_id=s.telegram_id
+            LEFT JOIN bot_topup_requests t ON t.request_code=s.request_code
+        """+where+" ORDER BY s.created_at ASC LIMIT ? OFFSET ?",(*params,per_page,(page-1)*per_page)).fetchall()
+    return {"items":[dict(r) for r in rows],"total":total,"amount":amount,"page":page,"pages":max(1,(total+per_page-1)//per_page)}
 
 
 def list_payments(*, status: str = "", search: str = "", page: int = 1, per_page: int = 40) -> dict[str, Any]:

@@ -6,7 +6,12 @@ from collections import OrderedDict
 from typing import Any
 
 from app.config import settings
-from app.database import get_effective_price, list_hot_product_ids
+from app.database import (
+    get_effective_price,
+    get_product_hot_metrics,
+    list_hot_product_ids,
+    record_catalog_stock,
+)
 from app.services.datammo_service import datammo_service
 from app.services.taikhoan_service import taikhoan_service
 from app.utils import brand_visual, normalize_text, product_token
@@ -22,7 +27,7 @@ CATEGORY_RULES: list[tuple[str, str, str, tuple[str, ...]]] = [
     ("adobe", "🎨", "Adobe", ("adobe", "photoshop", "lightroom", "premiere")),
     ("netflix", "🔴", "Netflix", ("netflix",)),
     ("canva", "🖼️", "Canva", ("canva",)),
-    ("cursor", "🖥️", "Cursor", ("cursor", "kiro")),
+    ("cursor", "🖥️", "Cursor", ("cursor",)),  # Kiro/AWS không phải Cursor; để vào Khác nếu chưa có category riêng.
     ("deepseek", "🐋", "DeepSeek", ("deepseek",)),
     ("microsoft", "🪟", "Microsoft", ("microsoft", "office", "windows")),
     ("video_ai", "🎞️", "AI Video / Creative", ("kling", "krea", "openart", "open art", "suno")),
@@ -112,6 +117,17 @@ class CatalogService:
                 raise RuntimeError(f"Không đồng bộ được catalog: {detail}")
 
             products = self._deduplicate_products(normalized)
+
+            # Học biến động tồn kho từ số liệu provider thật. Phải ghi trước
+            # khi áp dụng "paused" của admin để không hiểu nhầm sản phẩm bị
+            # tạm ẩn là vừa bán hết.
+            try:
+                record_catalog_stock(products)
+            except Exception:
+                # Tracking hot là lớp bổ trợ; tuyệt đối không làm catalog chính
+                # hỏng nếu database lịch sử gặp sự cố cục bộ.
+                pass
+
             try:
                 from app.admin.repository import paused_product_ids
                 paused_ids = paused_product_ids()
@@ -321,50 +337,133 @@ class CatalogService:
     async def by_category(self, category: str) -> list[dict[str, Any]]:
         products = await self.get_products()
         if category == "all":
-            return products
-        return [item for item in products if item["category"] == category]
+            return self._smart_rank_products(products)
+        return self._smart_rank_products(
+            [item for item in products if item["category"] == category]
+        )
+
+    @staticmethod
+    def _hot_score(
+        product: dict[str, Any],
+        metric: dict[str, Any],
+        manual_rank: int | None,
+    ) -> int:
+        """Điểm hot dựa trên demand thật, không dựa đơn thuần vào tồn kho.
+
+        Tín hiệu mạnh nhất là chu kỳ nhập lại -> bán hết, sau đó là lượng tồn
+        giảm nhanh và đơn mua hoàn tất. Manual /hotadd vẫn hoạt động như một
+        boost để admin can thiệp khi cần, nhưng không khóa cứng toàn bộ list.
+        """
+        decrease_units = int(metric.get("decrease_units_7d") or 0)
+        decrease_events = int(metric.get("decrease_events_7d") or 0)
+        restocks = int(metric.get("restock_events_14d") or 0)
+        sold_outs = int(metric.get("sold_out_events_14d") or 0)
+        fast_cycles = int(metric.get("fast_sellout_cycles_14d") or 0)
+        completed_qty = int(metric.get("completed_qty_14d") or 0)
+        completed_orders = int(metric.get("completed_orders_14d") or 0)
+        cycles = min(restocks, sold_outs)
+
+        score = 0
+        score += min(140, completed_qty * 14)
+        score += min(60, completed_orders * 6)
+        score += min(120, decrease_units * 3)
+        score += min(60, decrease_events * 12)
+        score += min(135, sold_outs * 45)
+        score += min(84, restocks * 28)
+        score += min(120, cycles * 40)
+        score += min(240, fast_cycles * 80)
+
+        # Low-stock chỉ là tín hiệu phụ và chỉ được cộng khi đã có demand thật.
+        # Tránh hiểu sai sản phẩm vốn nhập ít là "hot".
+        has_activity = any(
+            (decrease_units, decrease_events, restocks, sold_outs, fast_cycles, completed_qty)
+        )
+        stock = max(0, int(product.get("stock") or 0))
+        if has_activity and 0 < stock <= 5:
+            score += 8
+
+        if manual_rank is not None:
+            score += max(120, 260 - manual_rank * 15)
+
+        return int(score)
+
+    def _smart_rank_products(
+        self,
+        products: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        if not products:
+            return []
+
+        ids = [str(item.get("id") or "") for item in products]
+        try:
+            metrics = get_product_hot_metrics(ids)
+        except Exception:
+            metrics = {}
+
+        # /hotadd cũ vẫn có tác dụng, nhưng là boost thay vì ép cứng thứ tự.
+        manual_ids = list_hot_product_ids()
+        manual_rank = {product_id: index for index, product_id in enumerate(manual_ids)}
+        category_rank = {slug: index for index, slug in enumerate(HOT_CATEGORY_ORDER)}
+
+        def sort_key(item: dict[str, Any]) -> tuple[Any, ...]:
+            product_id = str(item.get("id") or "")
+            metric = metrics.get(product_id, {})
+            score = self._hot_score(item, metric, manual_rank.get(product_id))
+            item["hot_score"] = score
+            item["hot_signals"] = metric
+            return (
+                int(item.get("stock") or 0) <= 0,
+                -score,
+                category_rank.get(str(item.get("category") or ""), 99),
+                int(item.get("display_order") or 9999),
+                int(item.get("sale_price_vnd") or 0),
+                str(item.get("name") or "").lower(),
+            )
+
+        return sorted(products, key=sort_key)
 
     async def hot_products(self) -> list[dict[str, Any]]:
         products = await self.get_products()
-        eligible = [
-            item for item in products
-            if item["category"] in HOT_CATEGORY_ORDER and item["stock"] > 0
-        ]
+        # Rà toàn bộ catalog: brand nào có demand thực cũng có thể lên Hot.
+        eligible = [item for item in products if int(item.get("stock") or 0) > 0]
         if not eligible:
             return []
+        ranked = self._smart_rank_products(eligible)
+        limit = settings.hot_product_limit
 
-        product_map = {item["id"]: item for item in eligible}
-        configured_ids = list_hot_product_ids()
-        selected: list[dict[str, Any]] = []
-        selected_ids: set[str] = set()
-        for product_id in configured_ids:
-            product = product_map.get(product_id)
-            if product and product_id not in selected_ids:
-                selected.append(product)
-                selected_ids.add(product_id)
-                if len(selected) >= settings.hot_product_limit:
-                    return selected
+        # Có dữ liệu demand thì ưu tiên tuyệt đối theo score. Phần còn thiếu
+        # được fill round-robin theo brand/category để màn Hot ban đầu không
+        # bị 8 sản phẩm ChatGPT giống nhau khi hệ thống chưa học đủ lịch sử.
+        selected = [item for item in ranked if int(item.get("hot_score") or 0) > 0][:limit]
+        if len(selected) >= limit:
+            return selected
 
-        grouped: dict[str, list[dict[str, Any]]] = {category: [] for category in HOT_CATEGORY_ORDER}
-        for product in eligible:
-            if product["id"] not in selected_ids:
-                grouped[product["category"]].append(product)
-        for group in grouped.values():
-            group.sort(key=lambda item: (item["display_order"], item["sale_price_vnd"], -item["stock"], item["name"].lower()))
+        selected_ids = {str(item.get("id") or "") for item in selected}
+        fallback = [item for item in ranked if str(item.get("id") or "") not in selected_ids]
 
-        while len(selected) < settings.hot_product_limit:
+        category_order = list(HOT_CATEGORY_ORDER)
+        for item in fallback:
+            category = str(item.get("category") or "other")
+            if category not in category_order:
+                category_order.append(category)
+
+        grouped: dict[str, list[dict[str, Any]]] = {category: [] for category in category_order}
+        for item in fallback:
+            grouped.setdefault(str(item.get("category") or "other"), []).append(item)
+
+        while len(selected) < limit:
             added = False
-            for category in HOT_CATEGORY_ORDER:
-                group = grouped[category]
-                if group:
-                    product = group.pop(0)
-                    selected.append(product)
-                    selected_ids.add(product["id"])
-                    added = True
-                    if len(selected) >= settings.hot_product_limit:
-                        break
+            for category in category_order:
+                group = grouped.get(category) or []
+                if not group:
+                    continue
+                selected.append(group.pop(0))
+                added = True
+                if len(selected) >= limit:
+                    break
             if not added:
                 break
+
         return selected
 
 

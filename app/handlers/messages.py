@@ -11,7 +11,11 @@ from app.database import get_user_language
 from app.handlers.callbacks import handle_pending_email
 from app.i18n import menu_values, t
 from app.keyboards import main_keyboard
-from app.services.message_service import delete_trigger_message, send_temporary_notice
+from app.services.message_service import (
+    acquire_message_action_slot,
+    delete_trigger_message,
+    send_temporary_notice,
+)
 
 
 async def text_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -22,19 +26,40 @@ async def text_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     user = update.effective_user
     lang = get_user_language(user.id) if user else "vi"
 
+    action: str | None = None
+    handler = None
+
     if text in menu_values("quick_buy"):
-        await send_hot_products(update, context); return
-    if text in menu_values("products"):
-        await send_categories(update, context); return
+        action, handler = "quick_buy", send_hot_products
+    elif text in menu_values("products"):
+        action, handler = "products", send_categories
+    elif text in menu_values("orders"):
+        action, handler = "orders", send_orders
+    elif text in menu_values("help"):
+        action, handler = "help", help_command
+    elif text in menu_values("support"):
+        action, handler = "support", support_command
+
+    if action and handler:
+        slot = await acquire_message_action_slot(update, context, action)
+        if slot is None:
+            return
+        try:
+            await handler(update, context)
+        finally:
+            slot.release()
+        return
+
     if text in menu_values("topup"):
-        context.args = []
-        await topup_command(update, context); return
-    if text in menu_values("orders"):
-        await send_orders(update, context); return
-    if text in menu_values("help"):
-        await help_command(update, context); return
-    if text in menu_values("support"):
-        await support_command(update, context); return
+        slot = await acquire_message_action_slot(update, context, "topup")
+        if slot is None:
+            return
+        try:
+            context.args = []
+            await topup_command(update, context)
+        finally:
+            slot.release()
+        return
 
     await delete_trigger_message(update, context)
     await send_temporary_notice(update, context, t("unknown", lang), reply_markup=main_keyboard(lang))

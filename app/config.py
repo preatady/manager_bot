@@ -59,11 +59,15 @@ class Settings:
     bank_account_name: str
     support_username: str
     group_url: str
+    group_noti: str
     hot_product_limit: int
     catalog_cache_seconds: int
     default_profit_vnd: int
     taikhoan_base_url: str
     sepay_api_key: str
+    sepay_api_token: str
+    sepay_reconcile_hours: int
+    sepay_reconcile_interval_seconds: int
     topup_prefix: str
     server_port: int
 
@@ -120,6 +124,7 @@ class Settings:
             bank_account_name=_first_env("BANK_ACCOUNT_NAME"),
             support_username=_first_env("SUPPORT_USERNAME"),
             group_url=_first_env("GROUP_URL"),
+            group_noti=_first_env("GROUP_NOTI"),
             hot_product_limit=max(
                 1,
                 _to_int(_first_env("HOT_PRODUCT_LIMIT", default="8"), 8),
@@ -136,6 +141,9 @@ class Settings:
                 "TAIKHOAN_BASE_URL", default="https://taikhoan.app/api/partner"
             ).rstrip("/"),
             sepay_api_key=_first_env("SEPAY_API_KEY"),
+            sepay_api_token=_first_env("SEPAY_API_TOKEN"),
+            sepay_reconcile_hours=max(1, min(24 * 30, _to_int(_first_env("SEPAY_RECONCILE_HOURS", default="72"), 72))),
+            sepay_reconcile_interval_seconds=max(300, min(86400, _to_int(_first_env("SEPAY_RECONCILE_INTERVAL_SECONDS", default="600"), 600))),
             topup_prefix=prefix,
             server_port=max(
                 1,

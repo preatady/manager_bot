@@ -1,5 +1,194 @@
-{% extends "admin/base.html" %}{% block content %}
-<div class="section-toolbar"><div><h2>Customer 360</h2><p>Nhìn số dư, tổng mua, hành vi và rủi ro của từng khách hàng.</p></div><span class="result-count">{{ data.total }} khách</span></div>
-<div class="segment-tabs">{% for value,label in [('', 'Tất cả'),('new','Khách mới'),('vip','VIP'),('balance','Có số dư'),('inactive','30 ngày chưa quay lại'),('error','Có đơn lỗi'),('blocked','Đã khóa')] %}<a href="/admin/customers?segment={{ value }}" class="{{ 'active' if filters.segment==value else '' }}">{{ label }}</a>{% endfor %}</div>
-<section class="card table-card"><form class="filters" method="get"><input type="hidden" name="segment" value="{{ filters.segment }}"><div class="search-input grow"><span>⌕</span><input name="q" value="{{ filters.q }}" placeholder="Tên, username hoặc Telegram ID..."></div><button class="btn primary">Tìm khách</button></form><div class="table-wrap tall"><table><thead><tr><th>Khách hàng</th><th>Số dư</th><th>Tổng đã nạp</th><th>Tổng đã mua</th><th>Đơn</th><th>Phân loại</th><th>Hoạt động gần nhất</th></tr></thead><tbody>{% for c in data["items"] %}<tr class="click-row" data-href="/admin/customers/{{ c.telegram_id }}"><td><div class="customer-name"><span>{{ (c.full_name or '?')[:1]|upper }}</span><div><a href="/admin/customers/{{ c.telegram_id }}">{{ c.full_name }}</a><small>@{{ c.username or '—' }} · {{ c.telegram_id }}</small></div></div></td><td class="money sale">{{ c.balance_vnd|vnd }}</td><td class="money">{{ c.total_topup|vnd }}</td><td class="money">{{ c.total_spent|vnd }}</td><td><b>{{ c.order_count }}</b><small>{{ c.failed_orders }} lỗi</small></td><td><div class="tag-row">{% if c.is_blocked %}<span class="tag red">Đã khóa</span>{% elif c.total_spent >= data.vip_threshold %}<span class="tag violet">VIP</span>{% elif c.order_count == 0 %}<span class="tag blue">Khách mới</span>{% else %}<span class="tag">Đang hoạt động</span>{% endif %}{% if c.risk_level!='normal' %}<span class="tag amber">{{ c.risk_level }}</span>{% endif %}</div></td><td>{{ (c.last_order_at or c.updated_at)|dt }}</td></tr>{% else %}<tr><td colspan="7"><div class="table-empty">Không tìm thấy khách hàng.</div></td></tr>{% endfor %}</tbody></table></div>{% include "admin/pagination.html" %}</section>
+{% extends "admin/base.html" %}
+{% block body_class %}customers-page{% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="/static/admin-customers-v13-8.css?v=13.8">
+<link rel="stylesheet" href="/static/admin-customers-sellor-v13-9.css?v=13.11">
+{% endblock %}
+{% block content %}
+<section class="customers-page-shell">
+  <div class="customers-hero card-lite">
+    <div>
+      <span class="section-kicker">CUSTOMER OPERATIONS</span>
+      <h2>Customer 360</h2>
+      <p>Quản lý khách hàng, ví, tổng nạp, tổng mua và phân loại rủi ro trong một workspace rõ ràng hơn.</p>
+    </div>
+    <div class="customers-hero-meta">
+      <span class="result-count">{{ data.total }} khách</span>
+      <a class="btn dark" href="/admin/payments">Đối soát nạp tiền</a>
+    </div>
+  </div>
+
+  <div class="customer-segments">
+    {% for value,label in [('', 'Tất cả'),('new','Khách mới'),('vip','VIP'),('balance','Có số dư'),('inactive','30 ngày chưa quay lại'),('error','Có đơn lỗi'),('blocked','Đã khóa')] %}
+      <a href="/admin/customers?segment={{ value }}" class="segment-pill {{ 'active' if filters.segment==value else '' }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+
+  <section class="card customer-table-card">
+    <div class="customer-toolbar">
+      <form class="filters customer-filters" method="get">
+        <input type="hidden" name="segment" value="{{ filters.segment }}">
+        <div class="search-input grow"><span>⌕</span><input name="q" value="{{ filters.q }}" placeholder="Tên, username hoặc Telegram ID..."></div>
+        <button class="btn primary">Tìm khách</button>
+      </form>
+      <div class="customer-toolbar-note">Dùng nút Ví để cộng / trừ số dư nhanh; hồ sơ chỉ dành cho thông tin, chat và rủi ro.</div>
+    </div>
+
+    <div class="table-wrap tall customer-table-wrap">
+      <table class="customer-table">
+        <thead>
+          <tr>
+            <th>Khách hàng</th>
+            <th>Ví hiện tại</th>
+            <th>Dòng tiền</th>
+            <th>Đơn hàng</th>
+            <th>Phân loại</th>
+            <th>Hoạt động gần nhất</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in data["items"] %}
+          <tr>
+            <td>
+              <div class="customer-name smart">
+                <span>{{ (c.full_name or '?')[:1]|upper }}</span>
+                <div>
+                  <a href="/admin/customers/{{ c.telegram_id }}">{{ c.full_name }}</a>
+                  <small>@{{ c.username or '—' }} · {{ c.telegram_id }}</small>
+                </div>
+              </div>
+            </td>
+            <td>
+              <div class="money-stack">
+                <b class="money strong {{ 'positive' if c.balance_vnd > 0 else 'negative' if c.balance_vnd < 0 else 'neutral' }}">{{ c.balance_vnd|vnd }}</b>
+                <small>{{ 'Có thể dùng ngay' if c.balance_vnd > 0 else 'Đang âm số dư' if c.balance_vnd < 0 else 'Chưa có số dư' }}</small>
+              </div>
+            </td>
+            <td>
+              <div class="flow-stack">
+                <div><span>Nạp</span><b class="money neutral">{{ c.total_topup|vnd }}</b></div>
+                <div><span>Mua</span><b class="money spent">{{ c.total_spent|vnd }}</b></div>
+              </div>
+            </td>
+            <td>
+              <div class="order-stack">
+                <b>{{ c.order_count }}</b>
+                <small>{{ c.failed_orders }} lỗi</small>
+              </div>
+            </td>
+            <td>
+              <div class="tag-row rich">
+                {% if c.is_blocked %}
+                  <span class="tag red">Đã khóa</span>
+                {% elif c.total_spent >= data.vip_threshold %}
+                  <span class="tag violet">VIP</span>
+                {% elif c.order_count == 0 %}
+                  <span class="tag blue">Khách mới</span>
+                {% else %}
+                  <span class="tag green">Đang hoạt động</span>
+                {% endif %}
+                {% if c.balance_vnd > 0 %}<span class="tag soft">Có ví</span>{% endif %}
+                {% if c.risk_level!='normal' %}<span class="tag amber">{{ c.risk_level }}</span>{% endif %}
+              </div>
+            </td>
+            <td>
+              <div class="activity-cell">
+                <b>{{ (c.last_order_at or c.updated_at)|dt }}</b>
+                <small>{{ 'Có phát sinh đơn' if c.last_order_at else 'Chưa có đơn gần đây' }}</small>
+              </div>
+            </td>
+            <td>
+              <div class="row-actions">
+                <a class="btn ghost compact" href="/admin/customers/{{ c.telegram_id }}">Mở hồ sơ</a>
+                <button type="button" class="wallet-quick-btn" data-wallet-open data-customer-id="{{ c.telegram_id }}" data-customer-name="{{ c.full_name|e }}" data-customer-username="{{ (c.username or '')|e }}" data-customer-balance="{{ c.balance_vnd }}" data-balance-action="/admin/customers/{{ c.telegram_id }}/balance" title="Điều chỉnh ví">Ví</button>
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7"><div class="table-empty">Không tìm thấy khách hàng.</div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "admin/pagination.html" %}
+  </section>
+</section>
+
+<div class="wallet-modal" id="walletQuickModal" hidden>
+  <div class="wallet-modal__backdrop" data-wallet-close></div>
+  <div class="wallet-modal__dialog" role="dialog" aria-modal="true" aria-labelledby="walletQuickTitle">
+    <div class="wallet-modal__header">
+      <div>
+        <span class="section-kicker">WALLET CONTROL</span>
+        <h3 id="walletQuickTitle">Điều chỉnh ví khách hàng</h3>
+        <p>Cộng hoặc trừ tiền ngay tại danh sách khách hàng.</p>
+      </div>
+      <button type="button" class="wallet-modal__close" data-wallet-close aria-label="Đóng">×</button>
+    </div>
+
+    <form method="post" class="wallet-quick-form" id="walletQuickForm">
+      <div class="wallet-quick-customer">
+        <span class="wallet-quick-avatar" id="walletQuickAvatar">K</span>
+        <div>
+          <strong id="walletQuickCustomerName">Khách hàng</strong>
+          <small id="walletQuickCustomerMeta">Telegram user</small>
+        </div>
+      </div>
+
+      <div class="wallet-quick-tabs" role="radiogroup" aria-label="Loại điều chỉnh">
+        <label class="wallet-quick-tab is-plus">
+          <input type="radio" name="adjust_mode" value="plus" checked>
+          <span>+ Cộng tiền</span>
+        </label>
+        <label class="wallet-quick-tab is-minus">
+          <input type="radio" name="adjust_mode" value="minus">
+          <span>− Trừ tiền</span>
+        </label>
+      </div>
+
+      <input type="hidden" name="amount_vnd" id="walletQuickAmountSigned">
+      <input type="hidden" name="request_id" id="walletQuickRequestId">
+      <input type="hidden" name="return_to" value="/admin/customers">
+
+      <div class="wallet-quick-grid">
+        <label>
+          <span>Số tiền</span>
+          <input type="number" id="walletQuickAmountDisplay" min="1" step="1" placeholder="Ví dụ: 100000" required>
+        </label>
+        <label>
+          <span>Lý do / tin nhắn cho user <em>Không bắt buộc</em></span>
+          <input type="text" name="reason" id="walletQuickReason" maxlength="4000" placeholder="Nhập nội dung muốn gửi cho user sau khi điều chỉnh">
+        </label>
+      </div>
+
+      <div class="amount-presets wallet-quick-presets">
+        <button type="button" class="preset-pill" data-amount="50000">50k</button>
+        <button type="button" class="preset-pill" data-amount="100000">100k</button>
+        <button type="button" class="preset-pill" data-amount="200000">200k</button>
+        <button type="button" class="preset-pill" data-amount="500000">500k</button>
+        <button type="button" class="preset-pill" data-amount="1000000">1tr</button>
+      </div>
+
+      <div class="wallet-preview wallet-preview--modal">
+        <div><span>Số dư hiện tại</span><b id="walletQuickCurrentBalance">0đ</b></div>
+        <span class="wallet-preview-arrow">→</span>
+        <div class="wallet-preview-after" id="walletQuickPreviewAfter">
+          <span>Sau điều chỉnh</span>
+          <b id="walletQuickAfterValue">0đ</b>
+          <small id="walletQuickDeltaValue">±0đ</small>
+        </div>
+      </div>
+
+      <div class="wallet-quick-actions">
+        <button type="button" class="btn ghost" data-wallet-close>Hủy</button>
+        <button type="submit" class="btn primary" id="walletQuickSubmit">Xác nhận</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/admin-customers-v13-9.js?v=13.11"></script>
 {% endblock %}

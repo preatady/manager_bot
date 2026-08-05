@@ -89,6 +89,32 @@ def initialize_database() -> None:
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS bot_product_stock_state (
+                product_id TEXT PRIMARY KEY,
+                product_name TEXT NOT NULL,
+                last_stock INTEGER NOT NULL DEFAULT 0,
+                first_seen_at TEXT NOT NULL,
+                last_seen_at TEXT NOT NULL,
+                last_change_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS bot_product_stock_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                product_id TEXT NOT NULL,
+                product_name TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                previous_stock INTEGER NOT NULL DEFAULT 0,
+                current_stock INTEGER NOT NULL DEFAULT 0,
+                delta INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_product_stock_events_product_time
+                ON bot_product_stock_events(product_id, created_at DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_product_stock_events_type_time
+                ON bot_product_stock_events(event_type, created_at DESC);
+
             CREATE TABLE IF NOT EXISTS bot_brand_icons (
                 brand_slug TEXT PRIMARY KEY,
                 custom_emoji_id TEXT NOT NULL,
@@ -550,6 +576,237 @@ def remove_hot_product(product_id: str) -> None:
         )
 
 
+def record_catalog_stock(products: list[dict[str, Any]]) -> None:
+    """Ghi lại biến động tồn kho để tự học sản phẩm bán nhanh/restock nhanh.
+
+    Chỉ tạo event khi số lượng thực sự thay đổi nên database không phình theo
+    mỗi lần refresh catalog. Lần đầu nhìn thấy sản phẩm chỉ tạo state, không
+    coi là một lần nhập hàng.
+    """
+    if not products:
+        return
+
+    now = utc_now_iso()
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=45)).isoformat()
+
+    with connection() as conn:
+        for product in products:
+            product_id = str(product.get("id") or "").strip()
+            if not product_id:
+                continue
+            product_name = str(product.get("name") or "Sản phẩm").strip()
+            current_stock = max(0, int(product.get("stock") or 0))
+
+            row = conn.execute(
+                """
+                SELECT last_stock
+                FROM bot_product_stock_state
+                WHERE product_id = ?
+                """,
+                (product_id,),
+            ).fetchone()
+
+            if row is None:
+                conn.execute(
+                    """
+                    INSERT INTO bot_product_stock_state (
+                        product_id, product_name, last_stock,
+                        first_seen_at, last_seen_at, last_change_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, NULL)
+                    """,
+                    (product_id, product_name, current_stock, now, now),
+                )
+                continue
+
+            previous_stock = max(0, int(row["last_stock"] or 0))
+            if previous_stock == current_stock:
+                conn.execute(
+                    """
+                    UPDATE bot_product_stock_state
+                    SET product_name = ?, last_seen_at = ?
+                    WHERE product_id = ?
+                    """,
+                    (product_name, now, product_id),
+                )
+                continue
+
+            if current_stock > previous_stock:
+                event_type = "restock"
+                delta = current_stock - previous_stock
+            else:
+                event_type = "sold_out" if current_stock == 0 and previous_stock > 0 else "decrease"
+                delta = previous_stock - current_stock
+
+            conn.execute(
+                """
+                INSERT INTO bot_product_stock_events (
+                    product_id, product_name, event_type,
+                    previous_stock, current_stock, delta, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    product_id,
+                    product_name,
+                    event_type,
+                    previous_stock,
+                    current_stock,
+                    max(0, int(delta)),
+                    now,
+                ),
+            )
+            conn.execute(
+                """
+                UPDATE bot_product_stock_state
+                SET product_name = ?, last_stock = ?,
+                    last_seen_at = ?, last_change_at = ?
+                WHERE product_id = ?
+                """,
+                (product_name, current_stock, now, now, product_id),
+            )
+
+        # Chỉ cần lịch sử gần đây cho hot ranking; giữ 45 ngày để đủ ngữ cảnh.
+        conn.execute(
+            "DELETE FROM bot_product_stock_events WHERE created_at < ?",
+            (cutoff,),
+        )
+
+
+def get_product_hot_metrics(product_ids: list[str]) -> dict[str, dict[str, Any]]:
+    """Trả về tín hiệu demand gần đây cho smart hot ranking."""
+    ids = [str(value).strip() for value in product_ids if str(value).strip()]
+    if not ids:
+        return {}
+
+    placeholders = ",".join("?" for _ in ids)
+    now = datetime.now(timezone.utc)
+    cutoff_7d = (now - timedelta(days=7)).isoformat()
+    cutoff_14d = (now - timedelta(days=14)).isoformat()
+
+    metrics: dict[str, dict[str, Any]] = {
+        product_id: {
+            "decrease_units_7d": 0,
+            "decrease_events_7d": 0,
+            "restock_events_14d": 0,
+            "sold_out_events_14d": 0,
+            "fast_sellout_cycles_14d": 0,
+            "completed_qty_14d": 0,
+            "completed_orders_14d": 0,
+            "last_activity_at": "",
+        }
+        for product_id in ids
+    }
+
+    with connection() as conn:
+        event_rows = conn.execute(
+            f"""
+            SELECT
+                product_id,
+                SUM(CASE
+                    WHEN event_type IN ('decrease', 'sold_out')
+                     AND created_at >= ? THEN delta ELSE 0 END
+                ) AS decrease_units_7d,
+                SUM(CASE
+                    WHEN event_type IN ('decrease', 'sold_out')
+                     AND created_at >= ? THEN 1 ELSE 0 END
+                ) AS decrease_events_7d,
+                SUM(CASE
+                    WHEN event_type = 'restock' AND created_at >= ? THEN 1 ELSE 0 END
+                ) AS restock_events_14d,
+                SUM(CASE
+                    WHEN event_type = 'sold_out' AND created_at >= ? THEN 1 ELSE 0 END
+                ) AS sold_out_events_14d,
+                MAX(created_at) AS last_activity_at
+            FROM bot_product_stock_events
+            WHERE product_id IN ({placeholders})
+              AND created_at >= ?
+            GROUP BY product_id
+            """,
+            (cutoff_7d, cutoff_7d, cutoff_14d, cutoff_14d, *ids, cutoff_14d),
+        ).fetchall()
+
+        for row in event_rows:
+            product_id = str(row["product_id"])
+            if product_id not in metrics:
+                continue
+            metrics[product_id].update(
+                {
+                    "decrease_units_7d": int(row["decrease_units_7d"] or 0),
+                    "decrease_events_7d": int(row["decrease_events_7d"] or 0),
+                    "restock_events_14d": int(row["restock_events_14d"] or 0),
+                    "sold_out_events_14d": int(row["sold_out_events_14d"] or 0),
+                    "last_activity_at": str(row["last_activity_at"] or ""),
+                }
+            )
+
+        # Xác định chu kỳ "vừa nhập lại đã hết". Đây là tín hiệu hot mạnh hơn
+        # việc tồn kho chỉ giảm đơn thuần. Cửa sổ 72h đủ rộng cho catalog local
+        # không phải lúc nào cũng được refresh liên tục.
+        cycle_rows = conn.execute(
+            f"""
+            SELECT product_id, event_type, created_at
+            FROM bot_product_stock_events
+            WHERE product_id IN ({placeholders})
+              AND created_at >= ?
+              AND event_type IN ('restock', 'sold_out')
+            ORDER BY product_id ASC, created_at ASC, id ASC
+            """,
+            (*ids, cutoff_14d),
+        ).fetchall()
+        last_restock: dict[str, datetime] = {}
+        for row in cycle_rows:
+            product_id = str(row["product_id"])
+            raw_time = str(row["created_at"] or "")
+            try:
+                event_time = datetime.fromisoformat(raw_time.replace("Z", "+00:00"))
+                if event_time.tzinfo is None:
+                    event_time = event_time.replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue
+
+            if str(row["event_type"]) == "restock":
+                last_restock[product_id] = event_time
+                continue
+
+            restocked_at = last_restock.get(product_id)
+            if not restocked_at:
+                continue
+            elapsed = event_time - restocked_at
+            if timedelta(0) <= elapsed <= timedelta(hours=72):
+                metrics[product_id]["fast_sellout_cycles_14d"] += 1
+                last_restock.pop(product_id, None)
+
+        order_rows = conn.execute(
+            f"""
+            SELECT
+                product_id,
+                COUNT(*) AS completed_orders_14d,
+                COALESCE(SUM(quantity), 0) AS completed_qty_14d,
+                MAX(updated_at) AS last_order_at
+            FROM bot_orders
+            WHERE product_id IN ({placeholders})
+              AND status = 'completed'
+              AND updated_at >= ?
+            GROUP BY product_id
+            """,
+            (*ids, cutoff_14d),
+        ).fetchall()
+
+        for row in order_rows:
+            product_id = str(row["product_id"])
+            if product_id not in metrics:
+                continue
+            item = metrics[product_id]
+            item["completed_orders_14d"] = int(row["completed_orders_14d"] or 0)
+            item["completed_qty_14d"] = int(row["completed_qty_14d"] or 0)
+            last_order_at = str(row["last_order_at"] or "")
+            if last_order_at > str(item.get("last_activity_at") or ""):
+                item["last_activity_at"] = last_order_at
+
+    return metrics
+
+
 def create_topup_request(
     request_code: str,
     telegram_id: int,
@@ -607,61 +864,161 @@ def create_topup_request(
 
 
 def mark_topup_paid(request_code: str) -> dict[str, Any]:
+    """Duyệt yêu cầu nạp theo mã.
+
+    Nếu SePay đã ghi nhận một giao dịch đang chờ duyệt, thao tác này đồng thời
+    chuyển giao dịch đó sang credited. Nếu chưa có giao dịch SePay, đây vẫn là
+    thao tác duyệt thủ công tương thích với lệnh admin cũ.
+    """
     now = utc_now_iso()
+    code = str(request_code or "").strip().upper()
 
     with connection() as conn:
         conn.execute("BEGIN IMMEDIATE")
 
         request = conn.execute(
-            """
-            SELECT *
-            FROM bot_topup_requests
-            WHERE request_code = ?
-            """,
-            (request_code,),
+            "SELECT * FROM bot_topup_requests WHERE request_code = ?",
+            (code,),
         ).fetchone()
-
         if not request:
             raise ValueError("Không tìm thấy yêu cầu nạp tiền.")
 
+        pending_tx = conn.execute(
+            """
+            SELECT * FROM sepay_transactions
+            WHERE request_code = ? AND status = 'pending_approval'
+            ORDER BY created_at ASC LIMIT 1
+            """,
+            (code,),
+        ).fetchone()
+
         if request["status"] != "paid":
             conn.execute(
-                """
-                UPDATE bot_users
-                SET balance_vnd = balance_vnd + ?, updated_at = ?
-                WHERE telegram_id = ?
-                """,
-                (
-                    int(request["amount_vnd"]),
-                    now,
-                    int(request["telegram_id"]),
-                ),
+                "UPDATE bot_users SET balance_vnd = balance_vnd + ?, updated_at = ? WHERE telegram_id = ?",
+                (int(request["amount_vnd"]), now, int(request["telegram_id"])),
             )
-
             conn.execute(
-                """
-                UPDATE bot_topup_requests
-                SET status = 'paid', updated_at = ?
-                WHERE request_code = ?
-                """,
-                (now, request_code),
+                "UPDATE bot_topup_requests SET status = 'paid', updated_at = ? WHERE request_code = ?",
+                (now, code),
             )
+            if pending_tx:
+                conn.execute(
+                    "UPDATE sepay_transactions SET status='credited' WHERE sepay_transaction_id=?",
+                    (str(pending_tx["sepay_transaction_id"]),),
+                )
+                conn.execute(
+                    """
+                    UPDATE sepay_transactions
+                    SET status='request_already_paid'
+                    WHERE request_code=? AND status='pending_approval'
+                      AND sepay_transaction_id<>?
+                    """,
+                    (code, str(pending_tx["sepay_transaction_id"])),
+                )
 
         user = conn.execute(
-            """
-            SELECT balance_vnd
-            FROM bot_users
-            WHERE telegram_id = ?
-            """,
+            "SELECT balance_vnd FROM bot_users WHERE telegram_id = ?",
             (int(request["telegram_id"]),),
         ).fetchone()
 
     return {
         **dict(request),
         "status": "paid",
+        "sepay_transaction_id": str(pending_tx["sepay_transaction_id"]) if pending_tx else "",
         "new_balance": int(user["balance_vnd"]) if user else 0,
     }
 
+
+def approve_sepay_payment(sepay_transaction_id: str) -> dict[str, Any]:
+    """Duyệt một giao dịch SePay đang chờ và cộng tiền đúng một lần."""
+    transaction_id = str(sepay_transaction_id or "").strip()
+    if not transaction_id:
+        raise ValueError("Thiếu mã giao dịch SePay.")
+    now = utc_now_iso()
+
+    with connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        tx = conn.execute(
+            "SELECT * FROM sepay_transactions WHERE sepay_transaction_id=?",
+            (transaction_id,),
+        ).fetchone()
+        if not tx:
+            raise ValueError("Không tìm thấy giao dịch cần duyệt.")
+        if str(tx["status"]) == "credited":
+            user = conn.execute(
+                "SELECT balance_vnd FROM bot_users WHERE telegram_id=?",
+                (int(tx["telegram_id"]),),
+            ).fetchone()
+            return {
+                **dict(tx),
+                "result": "credited",
+                "duplicate": True,
+                "new_balance": int(user["balance_vnd"] or 0) if user else 0,
+            }
+        if str(tx["status"]) != "pending_approval":
+            raise ValueError("Giao dịch này không ở trạng thái chờ duyệt.")
+
+        code = str(tx["request_code"] or "").upper()
+        topup = conn.execute(
+            "SELECT * FROM bot_topup_requests WHERE request_code=?",
+            (code,),
+        ).fetchone()
+        if not topup:
+            raise ValueError("Không tìm thấy yêu cầu nạp tương ứng.")
+        if str(topup["status"]) == "paid":
+            conn.execute(
+                "UPDATE sepay_transactions SET status='request_already_paid' WHERE sepay_transaction_id=?",
+                (transaction_id,),
+            )
+            raise ValueError("Mã nạp này đã được duyệt trước đó.")
+
+        telegram_id = int(topup["telegram_id"])
+        amount = int(tx["amount_vnd"])
+        expected = int(topup["amount_vnd"])
+        if amount != expected:
+            conn.execute(
+                "UPDATE sepay_transactions SET status='amount_mismatch' WHERE sepay_transaction_id=?",
+                (transaction_id,),
+            )
+            raise ValueError("Số tiền nhận không còn khớp với yêu cầu nạp.")
+
+        user = conn.execute(
+            "SELECT balance_vnd FROM bot_users WHERE telegram_id=?",
+            (telegram_id,),
+        ).fetchone()
+        if not user:
+            raise ValueError("Không tìm thấy user của yêu cầu nạp.")
+        new_balance = int(user["balance_vnd"] or 0) + amount
+        conn.execute(
+            "UPDATE bot_users SET balance_vnd=?, updated_at=? WHERE telegram_id=?",
+            (new_balance, now, telegram_id),
+        )
+        conn.execute(
+            "UPDATE bot_topup_requests SET status='paid', updated_at=? WHERE request_code=?",
+            (now, code),
+        )
+        conn.execute(
+            "UPDATE sepay_transactions SET status='credited' WHERE sepay_transaction_id=?",
+            (transaction_id,),
+        )
+        conn.execute(
+            """
+            UPDATE sepay_transactions SET status='request_already_paid'
+            WHERE request_code=? AND status='pending_approval'
+              AND sepay_transaction_id<>?
+            """,
+            (code, transaction_id),
+        )
+
+    return {
+        "result": "credited",
+        "duplicate": False,
+        "sepay_transaction_id": transaction_id,
+        "telegram_id": telegram_id,
+        "request_code": code,
+        "amount_vnd": amount,
+        "new_balance": new_balance,
+    }
 
 
 def get_brand_icon_map() -> dict[str, str]:
@@ -715,6 +1072,22 @@ def remove_brand_icon(brand_slug: str) -> bool:
     return cursor.rowcount > 0
 
 
+def _sepay_auto_approve_enabled(conn: sqlite3.Connection) -> bool:
+    """Đọc setting trực tiếp, mặc định OFF nếu admin migration chưa chạy."""
+    try:
+        row = conn.execute(
+            "SELECT setting_value FROM admin_settings WHERE setting_key=?",
+            ("sepay_auto_approve",),
+        ).fetchone()
+    except sqlite3.OperationalError:
+        return False
+    if not row:
+        return False
+    return str(row["setting_value"] or "").strip().lower() in {
+        "1", "true", "yes", "on", "enabled", "enable"
+    }
+
+
 def process_sepay_payment(
     *,
     sepay_transaction_id: str,
@@ -723,10 +1096,11 @@ def process_sepay_payment(
     transfer_content: str,
     raw_payload: str,
 ) -> dict[str, Any]:
-    """Xử lý giao dịch SePay theo kiểu atomic và chống cộng trùng.
+    """Ghi nhận giao dịch SePay theo chế độ duyệt đang cấu hình.
 
-    Giao dịch chỉ được cộng khi mã nạp đang pending và số tiền khớp chính xác.
-    Cùng một transaction ID gửi lại sẽ không bao giờ được cộng lần hai.
+    Auto OFF: giao dịch hợp lệ vào ``pending_approval``.
+    Auto ON: giao dịch hợp lệ được cộng ví nguyên tử và lưu ``credited``.
+    Transaction ID luôn là idempotency key, nên không thể cộng trùng.
     """
     transaction_id = str(sepay_transaction_id).strip()
     code = str(request_code).strip().upper()
@@ -738,22 +1112,17 @@ def process_sepay_payment(
 
     with connection() as conn:
         conn.execute("BEGIN IMMEDIATE")
-
         duplicate = conn.execute(
             "SELECT * FROM sepay_transactions WHERE sepay_transaction_id = ?",
             (transaction_id,),
         ).fetchone()
         if duplicate:
-            return {
-                "result": "duplicate",
-                **dict(duplicate),
-            }
+            return {"result": "duplicate", **dict(duplicate)}
 
         topup = conn.execute(
             "SELECT * FROM bot_topup_requests WHERE request_code = ?",
             (code,),
         ).fetchone()
-
         if not topup:
             conn.execute(
                 """
@@ -768,8 +1137,9 @@ def process_sepay_payment(
 
         telegram_id = int(topup["telegram_id"])
         expected_amount = int(topup["amount_vnd"])
+        topup_status = str(topup["status"])
 
-        if str(topup["status"]) == "paid":
+        if topup_status == "paid":
             conn.execute(
                 """
                 INSERT INTO sepay_transactions (
@@ -779,11 +1149,7 @@ def process_sepay_payment(
                 """,
                 (transaction_id, code, telegram_id, amount, transfer_content, raw_payload, now),
             )
-            return {
-                "result": "request_already_paid",
-                "telegram_id": telegram_id,
-                "request_code": code,
-            }
+            return {"result": "request_already_paid", "telegram_id": telegram_id, "request_code": code}
 
         if amount != expected_amount:
             conn.execute(
@@ -803,6 +1169,18 @@ def process_sepay_payment(
                 "received_amount": amount,
             }
 
+        if topup_status == "pending_approval":
+            conn.execute(
+                """
+                INSERT INTO sepay_transactions (
+                    sepay_transaction_id, request_code, telegram_id,
+                    amount_vnd, transfer_content, status, raw_payload, created_at
+                ) VALUES (?, ?, ?, ?, ?, 'request_pending_approval', ?, ?)
+                """,
+                (transaction_id, code, telegram_id, amount, transfer_content, raw_payload, now),
+            )
+            return {"result": "request_pending_approval", "telegram_id": telegram_id, "request_code": code}
+
         user = conn.execute(
             "SELECT balance_vnd FROM bot_users WHERE telegram_id = ?",
             (telegram_id,),
@@ -810,13 +1188,42 @@ def process_sepay_payment(
         if not user:
             raise ValueError("Không tìm thấy người dùng của yêu cầu nạp.")
 
-        new_balance = int(user["balance_vnd"]) + amount
+        current_balance = int(user["balance_vnd"] or 0)
+        auto_approve = _sepay_auto_approve_enabled(conn)
+
+        if auto_approve:
+            new_balance = current_balance + amount
+            conn.execute(
+                "UPDATE bot_users SET balance_vnd=?, updated_at=? WHERE telegram_id=?",
+                (new_balance, now, telegram_id),
+            )
+            conn.execute(
+                "UPDATE bot_topup_requests SET status='paid', updated_at=? WHERE request_code=?",
+                (now, code),
+            )
+            conn.execute(
+                """
+                INSERT INTO sepay_transactions (
+                    sepay_transaction_id, request_code, telegram_id,
+                    amount_vnd, transfer_content, status, raw_payload, created_at
+                ) VALUES (?, ?, ?, ?, ?, 'credited', ?, ?)
+                """,
+                (transaction_id, code, telegram_id, amount, transfer_content, raw_payload, now),
+            )
+            return {
+                "result": "credited",
+                "telegram_id": telegram_id,
+                "request_code": code,
+                "amount_vnd": amount,
+                "current_balance": current_balance,
+                "new_balance": new_balance,
+                "duplicate": False,
+                "auto_approved": True,
+                "sepay_transaction_id": transaction_id,
+            }
+
         conn.execute(
-            "UPDATE bot_users SET balance_vnd = ?, updated_at = ? WHERE telegram_id = ?",
-            (new_balance, now, telegram_id),
-        )
-        conn.execute(
-            "UPDATE bot_topup_requests SET status = 'paid', updated_at = ? WHERE request_code = ?",
+            "UPDATE bot_topup_requests SET status='pending_approval', updated_at=? WHERE request_code=?",
             (now, code),
         )
         conn.execute(
@@ -824,19 +1231,21 @@ def process_sepay_payment(
             INSERT INTO sepay_transactions (
                 sepay_transaction_id, request_code, telegram_id,
                 amount_vnd, transfer_content, status, raw_payload, created_at
-            ) VALUES (?, ?, ?, ?, ?, 'credited', ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, 'pending_approval', ?, ?)
             """,
             (transaction_id, code, telegram_id, amount, transfer_content, raw_payload, now),
         )
 
     return {
-        "result": "credited",
+        "result": "pending_approval",
         "telegram_id": telegram_id,
         "request_code": code,
         "amount_vnd": amount,
-        "new_balance": new_balance,
+        "current_balance": current_balance,
+        "duplicate": False,
+        "auto_approved": False,
+        "sepay_transaction_id": transaction_id,
     }
-
 
 VALID_LANGUAGES = {"vi", "en", "zh"}
 

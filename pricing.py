@@ -383,12 +383,11 @@ def calculate_effective_price(
         return int(manual_price_vnd)
 
     if pricing_mode == "fixed_profit":
+        # Fixed profit means an exact VND delta above source cost.
+        # Do not round the resulting sale price, otherwise a source like
+        # 82.999đ + 5.000đ becomes 88.000đ and the real profit is 5.001đ.
         profit = int(fixed_profit_vnd or 0)
-
-        return round_up(
-            source_price_vnd + profit,
-            1000,
-        )
+        return int(source_price_vnd + profit)
 
     if pricing_mode == "percent":
         percent = float(profit_percent or 0)

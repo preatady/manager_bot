@@ -1,0 +1,103 @@
+/* SmartOps v13.9 — Sellor-inspired production polish.
+   Visual-only layer. Keeps existing SmartOps semantic palette and behavior. */
+body.atelier-v13{
+  --v139-page:#f7f8fa;
+  --v139-sidebar:#f1f2f4;
+  --v139-surface:#ffffff;
+  --v139-surface-hover:#fafbfc;
+  --v139-border:#e5e7eb;
+  --v139-border-strong:#d9dde4;
+  --v139-text:#18181b;
+  --v139-text-2:#667085;
+  --v139-text-3:#98a2b3;
+  --v139-shadow-sm:0 1px 2px rgba(16,24,40,.035);
+  --v139-shadow-md:0 1px 2px rgba(16,24,40,.035),0 7px 20px rgba(16,24,40,.032);
+  --v139-ease:cubic-bezier(.2,.8,.2,1);
+  --v139-fast:140ms;
+  --v139-base:180ms;
+  background:var(--v139-page)!important;
+  color:var(--v139-text)!important;
+  font-family:Inter,"Segoe UI",system-ui,sans-serif!important;
+  font-weight:400!important;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+body.atelier-v13 .main{background:var(--v139-page)!important}
+body.atelier-v13 .content{background:transparent!important}
+body.atelier-v13 .sidebar{background:var(--v139-sidebar)!important;border-right:1px solid var(--v139-border)!important;box-shadow:none!important}
+body.atelier-v13 .nav-section{color:#8a919e!important;font-size:10px!important;font-weight:600!important;letter-spacing:.08em!important}
+body.atelier-v13 .nav-item{color:#667085!important;border:1px solid transparent!important;box-shadow:none!important}
+body.atelier-v13 .nav-item b{font-weight:500!important}
+body.atelier-v13 .nav-item:hover{background:rgba(255,255,255,.66)!important;color:#27272a!important;border-color:rgba(217,221,228,.65)!important}
+body.atelier-v13 .nav-item.active{background:#fff!important;color:#18181b!important;border-color:var(--v139-border-strong)!important;box-shadow:var(--v139-shadow-sm)!important}
+body.atelier-v13 .nav-item.active b{font-weight:600!important}
+body.atelier-v13 .nav-item.active:before{width:2px!important;border-radius:2px!important}
+body.atelier-v13 .ops-status-card{background:rgba(255,255,255,.7)!important;border-color:var(--v139-border)!important;box-shadow:none!important}
+body.atelier-v13 .topbar{background:rgba(255,255,255,.94)!important;border-bottom:1px solid var(--v139-border)!important;box-shadow:0 1px 0 rgba(16,24,40,.018)!important;backdrop-filter:saturate(130%) blur(8px)!important}
+body.atelier-v13 .command-search{background:#fff!important;border:1px solid var(--v139-border)!important;box-shadow:var(--v139-shadow-sm)!important}
+body.atelier-v13 .command-search:hover{border-color:var(--v139-border-strong)!important}
+body.atelier-v13 .command-search:focus-visible{outline:0!important;box-shadow:0 0 0 3px rgba(85,103,145,.09)!important}
+
+/* Typography: calmer weights, sharper hierarchy. */
+body.atelier-v13 .page-identity h1{font-size:20px!important;font-weight:600!important;letter-spacing:-.025em!important;color:var(--v139-text)!important}
+body.atelier-v13 .page-identity .eyebrow,
+body.atelier-v13 .card-eyebrow,
+body.atelier-v13 .ops-kicker{color:#7d8592!important;font-weight:600!important}
+body.atelier-v13 .ops-hero-reference h2{font-size:42px!important;font-weight:600!important;line-height:1.07!important;letter-spacing:-.032em!important;color:var(--v139-text)!important}
+body.atelier-v13 .ops-hero-reference p{font-size:13.5px!important;color:var(--v139-text-2)!important}
+body.atelier-v13 .metric-label{font-weight:500!important;color:#667085!important}
+body.atelier-v13 .metric-card>strong,
+body.atelier-v13 .metric-card .metric-value{font-size:30px!important;font-weight:600!important;letter-spacing:-.025em!important;font-variant-numeric:tabular-nums lining-nums!important}
+body.atelier-v13 .secondary-metric strong{font-weight:600!important;font-variant-numeric:tabular-nums lining-nums!important}
+body.atelier-v13 .card-head h3{font-weight:600!important;color:var(--v139-text)!important}
+
+/* Cleaner surfaces closer to production CRM/SaaS dashboards. */
+body.atelier-v13 .ops-hero-reference,
+body.atelier-v13 .metric-card,
+body.atelier-v13 .ops-chart-card,
+body.atelier-v13 .ops-alert-card,
+body.atelier-v13 .secondary-metric,
+body.atelier-v13 .recent-orders-v10,
+body.atelier-v13 .card{
+  border-color:var(--v139-border)!important;
+  box-shadow:var(--v139-shadow-md)!important;
+}
+body.atelier-v13 .ops-hero-reference{border-radius:16px!important;background:linear-gradient(120deg,#fff 0%,#fff 62%,#fafbfc 100%)!important}
+body.atelier-v13 .metric-card{border-radius:12px!important;background:#fff!important}
+body.atelier-v13 .ops-chart-card,
+body.atelier-v13 .ops-alert-card{background:#fff!important;border-radius:14px!important}
+body.atelier-v13 .secondary-metric{background:#fff!important;border-radius:12px!important}
+body.atelier-v13 .metric-card:hover,
+body.atelier-v13 .ops-chart-card:hover,
+body.atelier-v13 .ops-alert-card:hover,
+body.atelier-v13 .secondary-metric:hover{transform:translateY(-1px)!important;border-color:var(--v139-border-strong)!important;box-shadow:0 1px 2px rgba(16,24,40,.04),0 9px 24px rgba(16,24,40,.045)!important}
+
+/* Signal cards become compact operational previews rather than floating decoration. */
+body.atelier-v13 .hero-signal-card{border-color:var(--v139-border)!important;border-radius:11px!important;box-shadow:0 1px 2px rgba(16,24,40,.04),0 8px 20px rgba(16,24,40,.04)!important}
+body.atelier-v13 .hero-signal-card strong{font-weight:600!important;font-variant-numeric:tabular-nums lining-nums!important}
+body.atelier-v13 .signal-revenue{transform:rotate(-1deg) translateZ(0)!important}
+body.atelier-v13 .signal-profit{transform:rotate(.7deg) translateZ(12px)!important}
+body.atelier-v13 .signal-orders{transform:rotate(1deg) translateZ(6px)!important}
+body.atelier-v13 .hero-signal-stage:hover .hero-signal-card{box-shadow:0 1px 2px rgba(16,24,40,.04),0 12px 24px rgba(16,24,40,.055)!important}
+
+/* Buttons and small interactions. */
+body.atelier-v13 .btn,
+body.atelier-v13 .top-pricing-btn,
+body.atelier-v13 .icon-button{border-radius:9px!important;font-weight:500!important;transition:background var(--v139-fast) ease,border-color var(--v139-fast) ease,color var(--v139-fast) ease,box-shadow var(--v139-fast) var(--v139-ease),transform var(--v139-fast) var(--v139-ease)!important}
+body.atelier-v13 .btn:hover,
+body.atelier-v13 .top-pricing-btn:hover,
+body.atelier-v13 .icon-button:hover{transform:translateY(-1px)!important}
+body.atelier-v13 .btn:active,
+body.atelier-v13 .top-pricing-btn:active,
+body.atelier-v13 .icon-button:active{transform:none!important}
+
+/* Data rows and table typography. */
+body.atelier-v13 table{font-variant-numeric:tabular-nums lining-nums}
+body.atelier-v13 th{font-weight:600!important;color:#7c8491!important;letter-spacing:.055em!important}
+body.atelier-v13 td{font-weight:400!important;color:#34383f!important}
+body.atelier-v13 td b{font-weight:600!important}
+body.atelier-v13 tbody tr:hover{background:#fafbfc!important;box-shadow:inset 2px 0 0 #d8dce3!important}
+
+@media(max-width:1180px){body.atelier-v13 .ops-hero-reference h2{font-size:38px!important}}
+@media(max-width:760px){body.atelier-v13 .ops-hero-reference h2{font-size:32px!important}}
+@media(prefers-reduced-motion:reduce){body.atelier-v13 *{transition-duration:.001ms!important;animation-duration:.001ms!important}}

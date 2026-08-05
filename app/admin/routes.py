@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -28,9 +28,11 @@ from app.admin.security import (
     verify_password,
 )
 from app.config import PROJECT_DIR, settings
+from app.database import approve_sepay_payment
 from app.services.catalog_service import catalog_service
 from app.services.datammo_service import datammo_service
 from app.services.taikhoan_service import taikhoan_service
+from app.services.sepay_reconcile import reconcile_sepay_transactions, notify_topup_success
 from pricing import get_product_pricing
 
 router = APIRouter()
@@ -44,11 +46,51 @@ def _fmt_vnd(value: Any) -> str:
         return "0đ"
 
 
+# Database timestamps are stored in UTC (utc_now_iso).
+# Vietnam does not use daylight-saving time, so a fixed UTC+7 timezone is
+# both correct and more portable than ZoneInfo on Windows installations.
+VN_TZ = timezone(timedelta(hours=7))
+
+
+def _to_vietnam_datetime(value: Any) -> datetime | None:
+    if value is None or value == "":
+        return None
+
+    if isinstance(value, datetime):
+        parsed = value
+    else:
+        text = str(value).strip()
+        if not text:
+            return None
+        # SQLite rows use ISO 8601. Also accept the common trailing Z form.
+        try:
+            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        except ValueError:
+            # Compatibility with older rows that may have been stored without
+            # an ISO separator/timezone.
+            parsed = None
+            for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
+                try:
+                    parsed = datetime.strptime(text, fmt)
+                    break
+                except ValueError:
+                    continue
+            if parsed is None:
+                return None
+
+    # All timestamps written by the bot are UTC. Treat legacy naive rows as
+    # UTC too, otherwise deployment on a UTC server and Windows local machine
+    # would display different times for the same order.
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(VN_TZ)
+
+
 def _fmt_dt(value: Any) -> str:
-    text = str(value or "")
-    if not text:
+    parsed = _to_vietnam_datetime(value)
+    if parsed is None:
         return "—"
-    return text.replace("T", " ")[:16]
+    return parsed.strftime("%d/%m/%Y · %H:%M")
 
 
 def _status_label(value: Any) -> str:
@@ -57,8 +99,10 @@ def _status_label(value: Any) -> str:
         "completed":"Hoàn thành","success":"Hoàn thành","delivered":"Đã giao","done":"Hoàn thành",
         "purchasing":"Đang mua","processing":"Đang xử lý","pending":"Chờ xử lý",
         "failed":"Thất bại","refunded":"Đã hoàn tiền","cancelled":"Đã hủy","canceled":"Đã hủy",
-        "credited":"Đã cộng tiền","unmatched":"Chưa ghép khách","amount_mismatch":"Sai số tiền",
-        "request_already_paid":"Mã đã thanh toán","duplicate":"Trùng giao dịch",
+        "credited":"Đã cộng tiền","pending_approval":"Chờ duyệt nạp",
+        "unmatched":"Chưa ghép khách","amount_mismatch":"Sai số tiền",
+        "request_already_paid":"Mã đã thanh toán","request_pending_approval":"Mã đang chờ duyệt",
+        "duplicate":"Trùng giao dịch",
     }.get(status, str(value or "Không rõ"))
 
 
@@ -76,7 +120,7 @@ def _base_context(request: Request, *, active: str, title: str, **extra: Any) ->
         "csrf_token": session.get("csrf", ""),
         "notice": request.query_params.get("notice"),
         "error": request.query_params.get("error"),
-        "now_text": datetime.now().strftime("%H:%M · %d/%m/%Y"),
+        "now_text": datetime.now(VN_TZ).strftime("%H:%M · %d/%m/%Y"),
         **extra,
     }
 
@@ -157,8 +201,10 @@ async def overview(request: Request) -> HTMLResponse:
     alerts: list[dict[str, Any]] = []
     if metrics["orders_pending"]:
         alerts.append({"level":"critical","title":f"{metrics['orders_pending']} đơn đang chờ xử lý","text":"Mở danh sách đơn để kiểm tra trạng thái nguồn.","href":"/admin/orders?status=processing"})
-    if metrics["payment_attention"]:
-        alerts.append({"level":"critical","title":f"{metrics['payment_attention']} giao dịch cần đối soát","text":"Có giao dịch chưa ghép, sai số tiền hoặc mã đã dùng.","href":"/admin/payments"})
+    if metrics.get("payment_pending_approval"):
+        alerts.append({"level":"warning","title":f"{metrics['payment_pending_approval']} giao dịch đang chờ duyệt nạp","text":"SePay đã xác nhận tiền vào; user chỉ được cộng sau khi admin duyệt.","href":"/admin/payments/approvals"})
+    if metrics.get("payment_review_issues"):
+        alerts.append({"level":"critical","title":f"{metrics['payment_review_issues']} giao dịch cần đối soát","text":"Có giao dịch chưa ghép, sai số tiền hoặc mã đã dùng.","href":"/admin/payments"})
     if metrics["loss_products"]:
         alerts.append({"level":"critical","title":f"{metrics['loss_products']} sản phẩm đang bán dưới giá vốn","text":"Profit Guard đã đánh dấu để bạn xử lý ngay.","href":"/admin/products?risk=loss"})
     if low_stock:
@@ -287,6 +333,49 @@ async def customers(request: Request, q: str = "", segment: str = "", page: int 
     return templates.TemplateResponse(request=request,name="admin/customers.html",context=_base_context(request,active="customers",title="Khách hàng",data=data,filters={"q":q,"segment":segment}))
 
 
+@router.post("/admin/customers/credit")
+async def customer_credit(
+    request: Request,
+    telegram_id: int = Form(...),
+    amount_vnd: int = Form(...),
+    reason: str = Form(...),
+    request_id: str = Form(""),
+):
+    """Quick positive balance credit from Customer 360.
+
+    This route intentionally accepts positive values only. The existing customer
+    detail adjustment route remains available for exceptional +/- corrections.
+    """
+    amount_vnd = int(amount_vnd)
+    if amount_vnd <= 0:
+        return _go("/admin/customers", "Số tiền cộng phải lớn hơn 0đ.", error=True)
+    try:
+        result = repo.adjust_customer_balance(
+            telegram_id, amount_vnd, reason, request_id=request_id
+        )
+    except ValueError as exc:
+        return _go("/admin/customers", str(exc), error=True)
+
+    if result.get("duplicate"):
+        return _go(
+            "/admin/customers",
+            f"Yêu cầu cộng {_fmt_vnd(result['amount_vnd'])} đã được xử lý trước đó; hệ thống không cộng lần hai.",
+        )
+
+    repo.audit(
+        "customer.credit",
+        f"Cộng {_fmt_vnd(amount_vnd)} cho user {telegram_id}; số dư {_fmt_vnd(result['before'])} → {_fmt_vnd(result['after'])}",
+        entity_type="customer",
+        entity_id=str(telegram_id),
+        metadata={**result, "reason": reason, "request_id": request_id},
+        ip_address=client_ip(request),
+    )
+    return _go(
+        "/admin/customers",
+        f"Đã cộng {_fmt_vnd(amount_vnd)}. Số dư mới: {_fmt_vnd(result['after'])}.",
+    )
+
+
 @router.get("/admin/customers/{telegram_id}", response_class=HTMLResponse)
 async def customer_view(request: Request, telegram_id: int) -> HTMLResponse:
     customer=repo.customer_detail(telegram_id)
@@ -295,11 +384,72 @@ async def customer_view(request: Request, telegram_id: int) -> HTMLResponse:
 
 
 @router.post("/admin/customers/{telegram_id}/balance")
-async def customer_balance(request: Request, telegram_id: int, amount_vnd: int = Form(...), reason: str = Form(...)):
-    try: result=repo.adjust_customer_balance(telegram_id,amount_vnd,reason)
-    except ValueError as exc: return _go(f"/admin/customers/{telegram_id}",str(exc),error=True)
-    repo.audit("customer.balance_adjust",f"Điều chỉnh {amount_vnd}đ; số dư {result['before']} → {result['after']}",entity_type="customer",entity_id=str(telegram_id),metadata={**result,"reason":reason},ip_address=client_ip(request))
-    return _go(f"/admin/customers/{telegram_id}","Đã điều chỉnh số dư.")
+async def customer_balance(
+    request: Request,
+    telegram_id: int,
+    amount_vnd: int = Form(...),
+    reason: str = Form(""),
+    request_id: str = Form(""),
+    return_to: str = Form(""),
+):
+    reason_text = str(reason or "").strip()
+    target = return_to if str(return_to or "").startswith("/admin/customers") else f"/admin/customers/{telegram_id}"
+    try:
+        result = repo.adjust_customer_balance(
+            telegram_id, amount_vnd, reason_text, request_id=request_id
+        )
+    except ValueError as exc:
+        return _go(target, str(exc), error=True)
+
+    if result.get("duplicate"):
+        return _go(
+            target,
+            f"Yêu cầu điều chỉnh {_fmt_vnd(result['amount_vnd'])} đã được xử lý trước đó; hệ thống không áp dụng lần hai.",
+        )
+
+    notify_status = "skipped"
+    notify_message_id = None
+    if reason_text:
+        try:
+            async with Bot(settings.bot_token) as bot:
+                sent = await bot.send_message(chat_id=telegram_id, text=reason_text)
+            notify_status = "sent"
+            notify_message_id = getattr(sent, "message_id", None)
+            repo.log_chat_message(
+                telegram_id,
+                direction="outbound",
+                event_type="balance_adjust",
+                content=reason_text,
+                source="admin",
+                metadata={"message_id": notify_message_id, "amount_vnd": int(amount_vnd)},
+            )
+        except Exception:
+            # Balance adjustment has already committed; notification is best-effort
+            # and must never roll back or duplicate the money operation.
+            notify_status = "failed"
+
+    repo.audit(
+        "customer.balance_adjust",
+        f"Điều chỉnh {amount_vnd}đ; số dư {result['before']} → {result['after']}",
+        entity_type="customer",
+        entity_id=str(telegram_id),
+        metadata={
+            **result,
+            "reason": reason_text,
+            "request_id": request_id,
+            "notification": notify_status,
+            "notification_message_id": notify_message_id,
+        },
+        ip_address=client_ip(request),
+    )
+
+    direction = "cộng" if int(amount_vnd) > 0 else "trừ"
+    notice = f"Đã {direction} {_fmt_vnd(abs(int(amount_vnd)))}. Số dư mới: {_fmt_vnd(result['after'])}."
+    if reason_text and notify_status == "sent":
+        notice += " Đã gửi nội dung lý do cho user."
+    elif reason_text and notify_status == "failed":
+        notice += " Số dư đã cập nhật nhưng không gửi được tin Telegram cho user."
+    return _go(target, notice)
 
 
 @router.post("/admin/customers/{telegram_id}/meta")
@@ -333,7 +483,128 @@ async def customer_message(request: Request, telegram_id: int, message: str = Fo
 @router.get("/admin/payments", response_class=HTMLResponse)
 async def payments(request: Request, q: str = "", status: str = "", page: int = 1) -> HTMLResponse:
     data=repo.list_payments(status=status,search=q,page=page)
-    return templates.TemplateResponse(request=request,name="admin/payments.html",context=_base_context(request,active="payments",title="Nạp tiền & đối soát",data=data,filters={"q":q,"status":status}))
+    return templates.TemplateResponse(
+        request=request,
+        name="admin/payments.html",
+        context=_base_context(
+            request,
+            active="payments",
+            title="Nạp tiền & đối soát",
+            data=data,
+            filters={"q":q,"status":status},
+            sepay_sync_ready=bool(settings.sepay_api_token),
+            sepay_sync_hours=settings.sepay_reconcile_hours,
+            auto_approve_enabled=repo.sepay_auto_approve_enabled(),
+        ),
+    )
+
+
+@router.get("/admin/payments/approvals", response_class=HTMLResponse)
+async def payment_approvals(request: Request, q: str = "", page: int = 1) -> HTMLResponse:
+    data = repo.list_pending_topup_approvals(search=q, page=page)
+    return templates.TemplateResponse(
+        request=request,
+        name="admin/payment_approvals.html",
+        context=_base_context(
+            request,
+            active="payments",
+            title="Duyệt nạp",
+            data=data,
+            filters={"q": q},
+            auto_approve_enabled=repo.sepay_auto_approve_enabled(),
+        ),
+    )
+
+
+@router.post("/admin/payments/auto-approval")
+async def payment_auto_approval_toggle(
+    request: Request,
+    enabled: int = Form(...),
+    return_to: str = Form("/admin/payments/approvals"),
+):
+    new_value = bool(int(enabled))
+    repo.set_sepay_auto_approve(new_value)
+    repo.audit(
+        "payment.auto_approval_toggle",
+        "Bật auto duyệt nạp" if new_value else "Tắt auto duyệt nạp",
+        entity_type="payment",
+        entity_id="sepay_auto_approve",
+        metadata={"enabled": new_value},
+        ip_address=client_ip(request),
+    )
+    allowed_returns = {"/admin/payments", "/admin/payments/approvals"}
+    destination = return_to if return_to in allowed_returns else "/admin/payments/approvals"
+    message = (
+        "Đã bật auto duyệt nạp. Giao dịch SePay hợp lệ mới sẽ được cộng ví tự động. Hàng chờ hiện tại vẫn duyệt thủ công."
+        if new_value
+        else "Đã tắt auto duyệt nạp. Giao dịch SePay hợp lệ mới sẽ chuyển vào hàng chờ duyệt."
+    )
+    return _go(destination, message)
+
+
+@router.post("/admin/payments/approvals/approve")
+async def payment_approval_submit(request: Request, transaction_id: str = Form(...)):
+    try:
+        result = approve_sepay_payment(transaction_id)
+    except ValueError as exc:
+        return _go("/admin/payments/approvals", str(exc), error=True)
+
+    if result.get("duplicate"):
+        return _go("/admin/payments/approvals", "Giao dịch này đã được duyệt trước đó; hệ thống không cộng lần hai.")
+
+    await notify_topup_success(result)
+    repo.audit(
+        "payment.approve",
+        f"Duyệt nạp {_fmt_vnd(result['amount_vnd'])} cho user {result['telegram_id']}",
+        entity_type="payment",
+        entity_id=str(result.get("sepay_transaction_id") or transaction_id),
+        metadata=result,
+        ip_address=client_ip(request),
+    )
+    return _go(
+        "/admin/payments/approvals",
+        f"Đã duyệt {_fmt_vnd(result['amount_vnd'])}. Số dư mới: {_fmt_vnd(result['new_balance'])}.",
+    )
+
+
+@router.post("/admin/payments/reconcile")
+async def payments_reconcile(request: Request):
+    if not settings.sepay_api_token:
+        return _go(
+            "/admin/payments",
+            "Chưa cấu hình SEPAY_API_TOKEN. Webhook key và API Token là hai thông tin khác nhau.",
+            error=True,
+        )
+    try:
+        result = await reconcile_sepay_transactions(
+            hours=settings.sepay_reconcile_hours,
+            notify_callback=notify_topup_success,
+        )
+    except (httpx.HTTPError, RuntimeError, ValueError) as exc:
+        repo.audit(
+            "payment.reconcile_failed",
+            f"Đối soát SePay thất bại: {exc}",
+            entity_type="payment",
+            entity_id="sepay",
+            ip_address=client_ip(request),
+        )
+        return _go("/admin/payments", f"Không đồng bộ được SePay: {exc}", error=True)
+
+    repo.audit(
+        "payment.reconcile",
+        f"Đối soát SePay: quét {result['scanned']}, khớp {result['matched']}, chờ duyệt {result['pending_approval']}, trùng {result['duplicate']}",
+        entity_type="payment",
+        entity_id="sepay",
+        metadata={k:v for k,v in result.items() if k != "credited_items"},
+        ip_address=client_ip(request),
+    )
+    notice = (
+        f"Đồng bộ SePay xong: quét {result['scanned']} giao dịch, "
+        f"khớp {result['matched']}, tự duyệt {result['credited']}, "
+        f"đưa vào chờ duyệt {result['pending_approval']}, "
+        f"đã có {result['duplicate']}, sai tiền {result['amount_mismatch']}."
+    )
+    return _go("/admin/payments", notice)
 
 
 @router.get("/admin/marketing", response_class=HTMLResponse)

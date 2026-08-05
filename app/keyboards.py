@@ -6,8 +6,9 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMa
 
 from app.config import settings
 from app.database import get_brand_icon_map
+from app.emoji_runtime import custom_emoji_allowed
 from app.i18n import normalize_language, t
-from app.utils import format_vnd, shorten
+from app.utils import brand_fallback_icon, canonical_brand_slug, compact_product_name, format_vnd, shorten
 
 
 def _button(text: str, *, callback_data: str, style: str | None = None) -> InlineKeyboardButton:
@@ -39,16 +40,41 @@ MAIN_KEYBOARD = main_keyboard("vi")
 def _custom_icon_for_slug(icon_map: dict[str, str], slug: str | None) -> str | None:
     if not slug:
         return None
+    slug = canonical_brand_slug(slug)
+    if not custom_emoji_allowed():
+        return None
     value = str(icon_map.get(slug) or "").strip()
     return value or None
 
 
-def _product_button(product: dict, *, text_limit: int, callback_data: str, icon_map: dict[str, str], lang: str = "vi") -> InlineKeyboardButton:
+def _product_button(
+    product: dict,
+    *,
+    callback_data: str,
+    icon_map: dict[str, str],
+    lang: str = "vi",
+    max_total_chars: int = 38,
+) -> InlineKeyboardButton:
     custom_icon_id = _custom_icon_for_slug(icon_map, str(product.get("brand_slug") or ""))
-    fallback_prefix = f"{product.get('brand_icon', product.get('category_icon', '📦'))} "
-    stock_text = f"{t('stock', lang)} {product['stock']}" if int(product.get("stock") or 0) > 0 else t("stock_out", lang)
-    text = f"{fallback_prefix}{shorten(product['name'], text_limit)} | {format_vnd(product['sale_price_vnd'])} | {stock_text}"
-    return InlineKeyboardButton(text=text, callback_data=callback_data, icon_custom_emoji_id=custom_icon_id)
+    fallback_icon = str(product.get("brand_icon") or product.get("category_icon") or "📦").strip() or "📦"
+    stock = max(0, int(product.get("stock") or 0))
+    stock_text = f"📦{stock}"
+
+    # Telegram không wrap text bên trong inline button. Giữ đúng một dòng ngắn:
+    # [logo] GPT PLUS TRIAL 1 THÁNG |💰89.999đ - 📦40
+    # Nếu bot-owner không có Premium, SmartOpsLoggingBot sẽ tự bỏ custom icon
+    # và button vẫn còn emoji Unicode fallback, khách không cần làm gì.
+    fallback_prefix = "" if custom_icon_id else f"{fallback_icon} "
+    suffix = f" |💰{format_vnd(product['sale_price_vnd'])} - {stock_text}"
+    name_limit = max(10, int(max_total_chars) - len(suffix) - len(fallback_prefix))
+    name = compact_product_name(str(product.get("name") or "Sản phẩm"), name_limit)
+    text = f"{fallback_prefix}{name}{suffix}"
+
+    return InlineKeyboardButton(
+        text=text,
+        callback_data=callback_data,
+        icon_custom_emoji_id=custom_icon_id,
+    )
 
 
 def home_inline_keyboard(lang: str = "vi") -> InlineKeyboardMarkup:
@@ -62,28 +88,65 @@ def home_inline_keyboard(lang: str = "vi") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(rows)
 
 
-def hot_products_keyboard(products: list[dict], lang: str = "vi") -> InlineKeyboardMarkup:
-    icon_map = get_brand_icon_map()
-    rows = [[_product_button(product, text_limit=32, callback_data=f"pd:{product['token']}", icon_map=icon_map, lang=lang)] for product in products]
+def hot_products_keyboard(
+    products: list[dict],
+    lang: str = "vi",
+    *,
+    page: int = 0,
+    page_size: int = 4,
+) -> InlineKeyboardMarkup:
+    """Keyboard Hot tối giản: một hàng số, một hàng phân trang, một CTA chính."""
+    lang = normalize_language(lang)
+    page_size = max(1, int(page_size))
+    total = len(products)
+    total_pages = max(1, (total + page_size - 1) // page_size)
+    page = max(0, min(int(page), total_pages - 1))
+    start = page * page_size
+    current = products[start:start + page_size]
+
+    rows: list[list[InlineKeyboardButton]] = []
+    if current:
+        rows.append([
+            InlineKeyboardButton(
+                str(start + offset + 1),
+                callback_data=f"pd:{product['token']}",
+            )
+            for offset, product in enumerate(current)
+        ])
+
+    if total_pages > 1:
+        navigation: list[InlineKeyboardButton] = []
+        if page > 0:
+            navigation.append(InlineKeyboardButton("‹", callback_data=f"hot:{page - 1}"))
+        navigation.append(InlineKeyboardButton(f"{page + 1}/{total_pages}", callback_data="noop"))
+        if page < total_pages - 1:
+            navigation.append(InlineKeyboardButton("›", callback_data=f"hot:{page + 1}"))
+        rows.append(navigation)
+
     rows.append([InlineKeyboardButton(t("view_all_brands", lang), callback_data="categories")])
     return InlineKeyboardMarkup(rows)
 
-
 def categories_keyboard(categories: list[dict], lang: str = "vi") -> InlineKeyboardMarkup:
     icon_map = get_brand_icon_map()
-    category_to_brand = {
+    # Chỉ gắn custom logo cho category đại diện trực tiếp cho một brand.
+    # AI Video/Creative và VPN là nhóm tổng hợp => không giả vờ dùng logo Kling
+    # hay một hãng VPN cụ thể.
+    category_to_brand: dict[str, str | None] = {
         "chatgpt": "chatgpt", "claude": "claude", "google": "gemini", "adobe": "adobe",
         "netflix": "netflix", "canva": "canva", "youtube": "youtube", "cursor": "cursor",
         "deepseek": "deepseek", "microsoft": "microsoft", "grok": "grok", "capcut": "capcut",
-        "spotify": "spotify", "duolingo": "duolingo", "vpn": "vpn", "video_ai": "kling",
+        "spotify": "spotify", "duolingo": "duolingo",
+        "vpn": None, "video_ai": None, "all": None, "other": None,
     }
     buttons: list[InlineKeyboardButton] = []
     for item in categories:
         brand_slug = category_to_brand.get(item["slug"], item["slug"])
-        custom_icon_id = _custom_icon_for_slug(icon_map, brand_slug)
+        custom_icon_id = _custom_icon_for_slug(icon_map, brand_slug) if brand_slug else None
+        fallback_icon = brand_fallback_icon(brand_slug, item["icon"]) if brand_slug else item["icon"]
+        fallback_prefix = "" if custom_icon_id else f"{fallback_icon} "
         buttons.append(
             InlineKeyboardButton(
-                text=f"{item['icon']} {item['name']} ({item['count']})",
+                text=f"{fallback_prefix}{item['name']} ({item['count']})",
                 callback_data=f"cat:{item['slug']}:0",
                 icon_custom_emoji_id=custom_icon_id,
             )
@@ -93,25 +156,45 @@ def categories_keyboard(categories: list[dict], lang: str = "vi") -> InlineKeybo
     return InlineKeyboardMarkup(rows)
 
 
-def product_list_keyboard(products: list[dict], *, category: str, page: int, page_size: int, lang: str = "vi") -> InlineKeyboardMarkup:
-    icon_map = get_brand_icon_map()
+def product_list_keyboard(
+    products: list[dict],
+    *,
+    category: str,
+    page: int,
+    page_size: int,
+    lang: str = "vi",
+) -> InlineKeyboardMarkup:
+    """Một hàng số thay cho nhiều nút "Xem" lặp lại, giảm chiều cao keyboard."""
+    lang = normalize_language(lang)
+    page_size = max(1, int(page_size))
     total = len(products)
     total_pages = max(1, (total + page_size - 1) // page_size)
     page = max(0, min(page, total_pages - 1))
-    current = products[page * page_size:page * page_size + page_size]
+    start = page * page_size
+    current = products[start:start + page_size]
+
     rows: list[list[InlineKeyboardButton]] = []
-    for product in current:
-        rows.append([_product_button(product, text_limit=35, callback_data=f"pd:{product['token']}", icon_map=icon_map, lang=lang)])
+    if current:
+        rows.append([
+            InlineKeyboardButton(
+                str(start + offset + 1),
+                callback_data=f"pd:{product['token']}",
+            )
+            for offset, product in enumerate(current)
+        ])
+
     navigation: list[InlineKeyboardButton] = []
     if page > 0:
-        navigation.append(InlineKeyboardButton(t("prev", lang), callback_data=f"cat:{category}:{page - 1}"))
+        navigation.append(InlineKeyboardButton("‹", callback_data=f"cat:{category}:{page - 1}"))
     navigation.append(InlineKeyboardButton(f"{page + 1}/{total_pages}", callback_data="noop"))
     if page < total_pages - 1:
-        navigation.append(InlineKeyboardButton(t("next", lang), callback_data=f"cat:{category}:{page + 1}"))
+        navigation.append(InlineKeyboardButton("›", callback_data=f"cat:{category}:{page + 1}"))
     rows.append(navigation)
-    rows.append([InlineKeyboardButton(t("choose_brand", lang), callback_data="categories"), InlineKeyboardButton(t("home", lang), callback_data="home")])
+    rows.append([
+        InlineKeyboardButton(t("choose_brand", lang), callback_data="categories"),
+        InlineKeyboardButton(t("home", lang), callback_data="home"),
+    ])
     return InlineKeyboardMarkup(rows)
-
 
 def product_detail_keyboard(product: dict, quantity: int = 1, lang: str = "vi") -> InlineKeyboardMarkup:
     quantity = max(1, quantity)
@@ -124,7 +207,9 @@ def product_detail_keyboard(product: dict, quantity: int = 1, lang: str = "vi") 
             InlineKeyboardButton("➕", callback_data=f"qty:{product['token']}:{min(max_quantity, quantity + 1)}"),
         ])
     if product.get("auto_purchase_supported", True):
-        rows.append([_button(t("buy_now", lang), callback_data=f"buy:{product['token']}:{quantity}", style="success")])
+        # Không set success/primary => Telegram dùng style mặc định theo app/theme.
+        # Label đã có icon 🛒 trong i18n; Bot API không cho ép CSS/độ trong suốt.
+        rows.append([_button(t("buy_now", lang), callback_data=f"buy:{product['token']}:{quantity}")])
     else:
         rows.append([InlineKeyboardButton(t("recipient_required", lang), callback_data=f"unsupported:{product['token']}")])
     rows.append([InlineKeyboardButton(t("choose_brand", lang), callback_data=f"cat:{product['category']}:0"), InlineKeyboardButton(t("home", lang), callback_data="home")])

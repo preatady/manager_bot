@@ -16,6 +16,7 @@ from app.database import (
     remove_brand_icon,
     set_brand_icon,
 )
+from app.emoji_runtime import custom_emoji_status
 from app.services.taikhoan_service import taikhoan_service
 from app.services.datammo_service import datammo_service
 from app.services.catalog_service import catalog_service
@@ -391,6 +392,16 @@ async def set_icon_command(
             await test_message.delete()
         except Exception:
             pass
+
+    # SmartOpsLoggingBot có thể tự retry bằng Unicode khi Telegram từ chối
+    # custom emoji. Trong trường hợp đó không báo sai rằng icon đã hoạt động.
+    if custom_emoji_status() is False:
+        await update.effective_message.reply_text(
+            "⚠️ Telegram hiện không cho bot dùng custom emoji. "
+            "UI đã tự chuyển sang emoji thường để khách vẫn dùng bình thường.\n\n"
+            "Nếu tài khoản sở hữu bot có Telegram Premium, hãy restart bot rồi thử lại."
+        )
+        return
 
     set_brand_icon(brand_slug, custom_emoji_id)
 

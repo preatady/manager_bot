@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from html import escape
 from typing import Any
 
+from app.config import settings
 from app.database import get_bot_content
 from app.i18n import normalize_language
 
@@ -61,15 +63,75 @@ CONTENT_LABELS = {
 }
 
 AVAILABLE_VARIABLES = {
-    "start": ["user_name", "telegram_id", "username", "balance", "support_username"],
+    "start": ["user_name", "telegram_id", "username", "balance", "support_username", "group_noti", "group_url"],
     "products": ["category_count"],
     "hot": ["hot_count"],
     "nap": ["bank_id", "bank_account", "bank_account_name"],
     "orders": ["order_count"],
-    "help": [],
+    "help": ["group_noti", "group_url"],
     "support": ["support_username"],
     "id": ["telegram_id"],
 }
+
+
+def _telegram_destination_html(value: str) -> str:
+    """Chuẩn hóa @username hoặc link t.me thành link HTML an toàn, dễ bấm."""
+    raw = str(value or "").strip()
+    if not raw:
+        return "-"
+
+    username = ""
+    lowered = raw.lower()
+    if raw.startswith("@"):
+        username = raw[1:].strip().strip("/")
+    elif lowered.startswith("https://t.me/") or lowered.startswith("http://t.me/"):
+        username = raw.split("t.me/", 1)[1].split("?", 1)[0].strip().strip("/")
+
+    if username and all(ch.isalnum() or ch == "_" for ch in username):
+        safe_user = escape(username)
+        return f'<a href="https://t.me/{safe_user}">@{safe_user}</a>'
+
+    return escape(raw)
+
+
+def _community_values() -> dict[str, str]:
+    return {
+        "group_noti": _telegram_destination_html(settings.group_noti),
+        "group_url": _telegram_destination_html(settings.group_url),
+    }
+
+
+def _append_missing_community_links(key: str, lang: str, template: str, rendered: str) -> str:
+    """Đảm bảo /start và /help cũ trong DB vẫn hiện link mới mà không cần reset content."""
+    if key not in {"start", "help"}:
+        return rendered
+
+    values = _community_values()
+    missing_noti = settings.group_noti and "{group_noti}" not in template
+    missing_group = settings.group_url and "{group_url}" not in template
+    if not (missing_noti or missing_group):
+        return rendered
+
+    if lang == "en":
+        labels = ("📢 <b>Announcement Channel:</b>", "👥 <b>Community Group:</b>")
+    elif lang == "zh":
+        labels = ("📢 <b>通知频道：</b>", "👥 <b>社区群组：</b>")
+    else:
+        labels = ("📢 <b>Kênh Thông Báo:</b>", "👥 <b>Group Cộng Đồng:</b>")
+
+    lines: list[str] = []
+    if missing_noti:
+        lines.append(f"{labels[0]} {values['group_noti']}")
+    if missing_group:
+        lines.append(f"{labels[1]} {values['group_url']}")
+    block = "\n".join(lines)
+
+    # Với /help, chèn khối cộng đồng trước danh sách command để bố cục tự nhiên.
+    if key == "help" and "<blockquote>" in rendered:
+        head, tail = rendered.rsplit("<blockquote>", 1)
+        return head.rstrip() + "\n\n" + block + "\n\n<blockquote>" + tail
+
+    return rendered.rstrip() + "\n\n" + block
 
 
 class SafeFormatDict(dict):
@@ -96,13 +158,18 @@ def render_content(key: str, lang: str, **variables: Any) -> str:
     else:
         template = default_content(key, lang)
 
-    safe_values = SafeFormatDict({name: str(value) for name, value in variables.items()})
+    merged_variables = _community_values()
+    merged_variables.update({name: str(value) for name, value in variables.items()})
+    safe_values = SafeFormatDict(merged_variables)
     try:
         rendered = template.format_map(safe_values)
     except Exception:
-        rendered = default_content(key, lang).format_map(safe_values)
+        template = default_content(key, lang)
+        rendered = template.format_map(safe_values)
 
     # Lớp bảo vệ cuối: không gửi text rỗng lên Telegram.
     if not str(rendered).strip():
-        return default_content(key, lang).format_map(safe_values)
-    return rendered
+        template = default_content(key, lang)
+        rendered = template.format_map(safe_values)
+
+    return _append_missing_community_links(key, lang, template, rendered)

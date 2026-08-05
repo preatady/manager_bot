@@ -4,19 +4,22 @@
     <span class="legacy-brand-mark">S</span>
     <b>SmartOps<small>Tạp Hóa MMO</small></b>
   </a>
-  <div class="legacy-nav-label">ĐIỀU HÀNH</div>
+  <div class="legacy-nav-label">VẬN HÀNH</div>
   <nav>
     <a class="{{ 'on' if active=='overview' else '' }}" href="/admin"><i><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4v9Zm0 7h6v-4H4v4Zm10 0h6v-9h-6v9Zm0-16v4h6V4h-6Z"/></svg></i><span>Tổng quan</span></a>
     <a class="{{ 'on' if active=='products' else '' }}" href="/admin/products"><i><svg viewBox="0 0 24 24"><path d="m12 3 8 4.4v9.2L12 21l-8-4.4V7.4L12 3Zm0 2.3L6.3 8.4 12 11.5l5.7-3.1L12 5.3Zm-6 4.8v5.4l5 2.8v-5.4l-5-2.8Zm7 8.2 5-2.8v-5.4l-5 2.8v5.4Z"/></svg></i><span>Sản phẩm</span></a>
-    <a href="/admin/orders"><i><svg viewBox="0 0 24 24"><path d="M5 3h14a2 2 0 0 1 2 2v14l-3-1.8L15 19l-3-1.8L9 19l-3-1.8L3 19V5a2 2 0 0 1 2-2Zm2 5h10V6H7v2Zm0 4h10v-2H7v2Zm0 4h6v-2H7v2Z"/></svg></i><span>Đơn hàng</span></a>
-    <a href="/admin/customers"><i><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm-8 9a8 8 0 0 1 16 0H4Z"/></svg></i><span>Khách hàng</span></a>
-    <a href="/admin/payments"><i><svg viewBox="0 0 24 24"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11ZM5 8h14V6H5v2Zm0 4v5.5c0 .3.2.5.5.5h13c.3 0 .5-.2.5-.5V12H5Z"/></svg></i><span>Nạp tiền</span></a>
-    <a href="/admin/marketing"><i><svg viewBox="0 0 24 24"><path d="M4 10.5 16 5v14L4 13.5v-3Zm14-2.8 2-1v10.6l-2-1V7.7ZM6 15l2.8 1.3L10 21H7.7L6 15Z"/></svg></i><span>Marketing</span></a>
+    <a class="legacy-pricing-link on" href="/admin/pricing"><i><svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13ZM8 15h2v-4H8v4Zm3 0h2V8h-2v7Zm3 0h2v-6h-2v6Z"/></svg></i><span>Pricing Studio</span></a>
+    <a class="{{ 'on' if active=='orders' else '' }}" href="/admin/orders"><i><svg viewBox="0 0 24 24"><path d="M5 3h14a2 2 0 0 1 2 2v14l-3-1.8L15 19l-3-1.8L9 19l-3-1.8L3 19V5a2 2 0 0 1 2-2Zm2 5h10V6H7v2Zm0 4h10v-2H7v2Zm0 4h6v-2H7v2Z"/></svg></i><span>Đơn hàng</span></a>
+    <a class="{{ 'on' if active=='customers' else '' }}" href="/admin/customers"><i><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm-8 9a8 8 0 0 1 16 0H4Z"/></svg></i><span>Khách hàng</span></a>
+    <a class="{{ 'on' if active=='payments' else '' }}" href="/admin/payments"><i><svg viewBox="0 0 24 24"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11ZM5 8h14V6H5v2Zm0 4v5.5c0 .3.2.5.5.5h13c.3 0 .5-.2.5-.5V12H5Z"/></svg></i><span>Nạp tiền</span></a>
+    <div class="legacy-nav-label legacy-nav-inline">TĂNG TRƯỞNG</div>
+    <a class="{{ 'on' if active=='marketing' else '' }}" href="/admin/marketing"><i><svg viewBox="0 0 24 24"><path d="M4 10.5 16 5v14L4 13.5v-3Zm14-2.8 2-1v10.6l-2-1V7.7ZM6 15l2.8 1.3L10 21H7.7L6 15Z"/></svg></i><span>Marketing</span></a>
     <a class="{{ 'on' if active=='content' else '' }}" href="/admin/content"><i><svg viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm2 4v2h10V8H7Zm0 4v2h7v-2H7Z"/></svg></i><span>Nội dung Bot</span></a>
-    <a href="/admin/system"><i><svg viewBox="0 0 24 24"><path d="m10.7 2 .5 2.1c.5.1 1 .3 1.5.6L14.5 3l2.5 1.5-.6 2.4c.4.4.7.8 1 1.3l2.4.5v3l-2.4.6c-.2.5-.5.9-.9 1.3l.7 2.3-2.6 1.5-1.8-1.6c-.5.2-1 .4-1.5.5l-.6 2.3h-3l-.6-2.3c-.5-.1-1-.3-1.5-.6l-1.8 1.7-2.5-1.5.6-2.4c-.4-.4-.7-.8-1-1.3L.2 11.7v-3l2.4-.6c.2-.5.5-.9.9-1.3l-.7-2.3L5.4 3l1.8 1.6c.5-.2 1-.4 1.5-.5L9.3 2h1.4ZM10 7.2A3.8 3.8 0 1 0 10 14.8 3.8 3.8 0 0 0 10 7.2Z"/></svg></i><span>Hệ thống</span></a>
+    <div class="legacy-nav-label legacy-nav-inline">HỆ THỐNG</div>
+    <a class="{{ 'on' if active=='system' else '' }}" href="/admin/system"><i><svg viewBox="0 0 24 24"><path d="m10.7 2 .5 2.1c.5.1 1 .3 1.5.6L14.5 3l2.5 1.5-.6 2.4c.4.4.7.8 1 1.3l2.4.5v3l-2.4.6c-.2.5-.5.9-.9 1.3l.7 2.3-2.6 1.5-1.8-1.6c-.5.2-1 .4-1.5.5l-.6 2.3h-3l-.6-2.3c-.5-.1-1-.3-1.5-.6l-1.8 1.7-2.5-1.5.6-2.4c-.4-.4-.7-.8-1-1.3L.2 11.7v-3l2.4-.6c.2-.5.5-.9.9-1.3l-.7-2.3L5.4 3l1.8 1.6c.5-.2 1-.4 1.5-.5L9.3 2h1.4ZM10 7.2A3.8 3.8 0 1 0 10 14.8 3.8 3.8 0 0 0 10 7.2Z"/></svg></i><span>Hệ thống</span></a>
   </nav>
   <div class="legacy-side-foot">
-    <span class="legacy-live-dot"></span><div><b>Bot đang vận hành</b><small>SmartOps Control Center</small></div>
+    <span class="legacy-live-dot"></span><div><b>SmartOps đang chạy</b><small>Local Control Center</small></div>
   </div>
-  <a class="legacy-back" href="/admin"><span>←</span> Về trung tâm điều hành</a>
+  <a class="legacy-back" href="/admin"><span>←</span> Về tổng quan</a>
 </aside>

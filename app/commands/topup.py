@@ -14,6 +14,7 @@ from app.i18n import t
 from app.services.content_service import default_content, render_content
 from app.services.message_service import (
     begin_screen,
+    safe_edit_screen,
     send_screen_photo,
     send_screen_text,
     track_callback_message,
@@ -179,15 +180,20 @@ async def topup_button(
         return
 
     try:
-        await query.edit_message_text(
+        await safe_edit_screen(
+            update,
+            context,
             text,
             parse_mode=ParseMode.HTML,
             reply_markup=InlineKeyboardMarkup(
                 [[InlineKeyboardButton(t("home", lang), callback_data="home")]]
             ),
         )
-        await track_callback_message(update, context)
-    except (BadRequest, TelegramError):
-        # Callback có thể xuất phát từ message không edit-text được hoặc template HTML lỗi.
-        logger.exception("Không edit được màn hình nạp tiền; gửi màn hình mới")
+    except BadRequest:
+        # Chỉ fallback khi Telegram từ chối nội dung/message một cách xác định
+        # (ví dụ template HTML lỗi). Lỗi mạng không được gửi thêm message vì
+        # Telegram có thể đã edit thành công, nếu gửi lại sẽ tạo bản sao.
+        logger.exception("Không edit được màn hình nạp tiền; dùng nội dung an toàn")
         await _send_topup_guide(update, context, lang)
+    except TelegramError:
+        raise

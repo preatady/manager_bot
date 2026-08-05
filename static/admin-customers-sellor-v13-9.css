@@ -1,0 +1,93 @@
+/* Customer 360 v13.9 — CRM operations refinement. */
+.customers-page{
+  --c139-border:#e6e8ec;
+  --c139-border-strong:#d9dde3;
+  --c139-text:#18181b;
+  --c139-text-2:#667085;
+  --c139-text-3:#98a2b3;
+  --c139-green:#238a57;
+  --c139-red:#cf4f5b;
+  --c139-amber:#b7791f;
+  --c139-blue:#315ecb;
+}
+.customers-page .customers-hero{border-radius:14px!important;box-shadow:0 1px 2px rgba(16,24,40,.035),0 7px 20px rgba(16,24,40,.03)!important}
+.customers-page .customers-hero h2{font-size:28px!important;font-weight:600!important;letter-spacing:-.03em!important}
+.customers-page .customers-hero p{font-size:13px!important;font-weight:400!important;color:var(--c139-text-2)!important}
+.customers-page .segment-pill{border-radius:8px!important;font-size:12px!important;font-weight:500!important;height:36px!important}
+.customers-page .segment-pill.active{box-shadow:0 1px 2px rgba(16,24,40,.08)!important}
+.customers-page .customer-table-card{border-radius:14px!important;box-shadow:0 1px 2px rgba(16,24,40,.035),0 8px 22px rgba(16,24,40,.03)!important}
+.customers-page .customer-toolbar{padding:14px 16px!important;background:#fbfbfc!important}
+.customers-page .customer-toolbar-note{font-size:11.5px!important;font-weight:400!important;color:var(--c139-text-3)!important}
+.customers-page .customer-table thead th{font-size:10.5px!important;font-weight:600!important;color:#7d8592!important;letter-spacing:.055em!important}
+.customers-page .customer-table tbody td{padding:14px 12px!important}
+.customers-page .customer-name.smart a{font-size:13.5px!important;font-weight:600!important;color:#202124!important}
+.customers-page .customer-name.smart small{font-size:11px!important;font-weight:400!important;color:var(--c139-text-3)!important}
+.customers-page .money.strong,.customers-page .flow-stack b,.customers-page .order-stack b,.customers-page .activity-cell b{font-size:14px!important;font-weight:600!important;letter-spacing:-.015em!important;font-variant-numeric:tabular-nums lining-nums!important}
+.customers-page .money.positive{color:var(--c139-green)!important}
+.customers-page .money.spent{color:var(--c139-amber)!important}
+.customers-page .flow-stack span,.customers-page .money-stack small,.customers-page .order-stack small,.customers-page .activity-cell small{font-size:11px!important;font-weight:400!important;color:var(--c139-text-3)!important}
+.customers-page .btn.compact{font-size:12px!important;font-weight:500!important;border-radius:8px!important}
+.customers-page .mini-action{border-radius:8px!important;font-weight:600!important}
+
+/* Wallet manager: explicit +/- mode with live after-balance preview. */
+.customers-page .balance-manager{border-radius:14px!important;box-shadow:0 1px 2px rgba(16,24,40,.035),0 9px 24px rgba(16,24,40,.035)!important}
+.customers-page .balance-manager h3{font-size:18px!important;font-weight:600!important}
+.customers-page .balance-manager p{font-size:13px!important;font-weight:400!important}
+.customers-page .adjust-direction{gap:8px!important}
+.customers-page .direction-option span{height:44px!important;border-radius:9px!important;font-size:13px!important;font-weight:500!important}
+.customers-page .direction-option input[value="plus"]:checked+span{background:#edf8f1!important;color:#1f7a4d!important;border-color:#cfe8d8!important;box-shadow:inset 0 0 0 1px rgba(35,138,87,.03)!important}
+.customers-page .direction-option input[value="minus"]:checked+span{background:#fff1f2!important;color:#bb4752!important;border-color:#efd3d6!important;box-shadow:inset 0 0 0 1px rgba(207,79,91,.03)!important}
+.customers-page .wallet-adjust-form input{border-radius:9px!important;font-size:13px!important;font-weight:400!important}
+.customers-page .preset-pill{border-radius:7px!important;font-weight:500!important}
+.customers-page .wallet-preview{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--c139-border);border-radius:10px;background:#fafbfc}
+.customers-page .wallet-preview>div{display:grid;gap:4px}.customers-page .wallet-preview>div:last-child{text-align:right}
+.customers-page .wallet-preview span{font-size:10.5px;color:var(--c139-text-3);font-weight:500}
+.customers-page .wallet-preview b{font-size:15px;font-weight:600;color:var(--c139-text);font-variant-numeric:tabular-nums lining-nums}
+.customers-page .wallet-preview small{font-size:10.5px;font-weight:600;color:var(--c139-text-3)}
+.customers-page .wallet-preview-after.is-plus b,.customers-page .wallet-preview-after.is-plus small{color:var(--c139-green)!important}
+.customers-page .wallet-preview-after.is-minus b,.customers-page .wallet-preview-after.is-minus small{color:var(--c139-red)!important}
+.customers-page .wallet-preview-arrow{font-size:16px!important;color:#a4aab4!important}
+.customers-page .profile-kpis.refined strong{font-size:27px!important;font-weight:600!important;letter-spacing:-.02em!important}
+.customers-page .profile-kpis.refined>div{border-radius:12px!important;box-shadow:0 1px 2px rgba(16,24,40,.03),0 6px 18px rgba(16,24,40,.025)!important}
+
+@media(max-width:720px){.customers-page .wallet-preview{grid-template-columns:1fr}.customers-page .wallet-preview-arrow{transform:rotate(90deg);justify-self:center}}
+
+/* v13.10.1 — quick wallet modal */
+.customers-page .wallet-quick-btn{height:36px;padding:0 12px;border:1px solid var(--c139-border-strong);border-radius:8px;background:#fff;color:#30343b;font:600 12px Inter,system-ui,sans-serif;transition:background .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .16s ease}
+.customers-page .wallet-quick-btn:hover{background:#f6f7f9;border-color:#cfd4dc;color:#111827;box-shadow:0 4px 12px rgba(16,24,40,.06);transform:translateY(-1px)}
+.customers-page .wallet-modal[hidden]{display:none!important}
+.customers-page .wallet-modal{position:fixed;inset:0;z-index:3000;display:grid;place-items:start center;padding:72px 16px 24px}
+.customers-page .wallet-modal__backdrop{position:absolute;inset:0;background:rgba(17,24,39,.28);backdrop-filter:blur(2px)}
+.customers-page .wallet-modal__dialog{position:relative;width:min(560px,100%);background:#fff;border:1px solid #e4e7ec;border-radius:16px;box-shadow:0 24px 70px rgba(16,24,40,.20),0 2px 8px rgba(16,24,40,.08);padding:22px;animation:walletModalIn .18s cubic-bezier(.2,.8,.2,1) both}
+.customers-page .wallet-modal__header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:18px}
+.customers-page .wallet-modal__header h3{margin:0;font-size:22px;font-weight:600;letter-spacing:-.025em;color:#18181b}
+.customers-page .wallet-modal__header p{margin:7px 0 0;font-size:13px;color:#667085;font-weight:400}
+.customers-page .wallet-modal__close{width:34px;height:34px;border-radius:8px;border:1px solid #e1e4e8;background:#fff;color:#667085;font-size:20px;display:grid;place-items:center;transition:.15s ease}
+.customers-page .wallet-modal__close:hover{background:#f4f5f7;color:#18181b}
+.customers-page .wallet-quick-form{display:grid;gap:16px}
+.customers-page .wallet-quick-customer{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #e6e8ec;border-radius:12px;background:#fafbfc}
+.customers-page .wallet-quick-avatar{width:40px;height:40px;border-radius:10px;background:#f0f2f5;border:1px solid #e1e4e8;display:grid;place-items:center;font-size:15px;font-weight:600;color:#1f2937}
+.customers-page .wallet-quick-customer strong{display:block;font-size:14px;font-weight:600;color:#18181b}
+.customers-page .wallet-quick-customer small{display:block;margin-top:3px;font-size:12px;color:#98a2b3;font-weight:400}
+.customers-page .wallet-quick-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:4px;background:#f4f5f7;border:1px solid #e7e9ed;border-radius:12px}
+.customers-page .wallet-quick-tab input{display:none}
+.customers-page .wallet-quick-tab span{height:42px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#667085;cursor:pointer;transition:.16s ease}
+.customers-page .wallet-quick-tab.is-plus input:checked+span{background:#fff;color:#1f7a4d;box-shadow:0 1px 3px rgba(16,24,40,.08);border:1px solid #d7ebdf}
+.customers-page .wallet-quick-tab.is-minus input:checked+span{background:#fff;color:#bd4b56;box-shadow:0 1px 3px rgba(16,24,40,.08);border:1px solid #efd8db}
+.customers-page .wallet-quick-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.customers-page .wallet-quick-grid label{display:grid;gap:7px;font-size:12px;font-weight:500;color:#667085}
+.customers-page .wallet-quick-grid input{height:44px;border:1px solid #dfe3e8;border-radius:9px;padding:0 12px;background:#fff;color:#18181b;font:500 13px Inter,system-ui,sans-serif;outline:none}
+.customers-page .wallet-quick-grid input:focus{border-color:#9ca7b5;box-shadow:0 0 0 3px rgba(17,24,39,.05)}
+.customers-page .wallet-quick-presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:-4px}
+.customers-page .wallet-preview--modal{margin-top:0}
+.customers-page .wallet-quick-actions{display:flex;justify-content:flex-end;gap:10px;padding-top:2px}
+body.wallet-modal-open{overflow:hidden}
+@keyframes walletModalIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media(max-width:640px){.customers-page .wallet-modal{padding-top:24px}.customers-page .wallet-quick-grid{grid-template-columns:1fr}.customers-page .wallet-quick-actions .btn{flex:1}}
+@media(prefers-reduced-motion:reduce){.customers-page .wallet-modal__dialog{animation:none}}
+
+/* v13.11 — wallet can go negative; reason is optional notification text. */
+.customers-page .money.negative{color:var(--c139-red)!important}
+.customers-page .wallet-quick-grid label>span em{font-style:normal;font-size:10.5px;font-weight:500;color:#98a2b3;margin-left:6px}
+.customers-page .customer-meta-card--full{padding:22px;border-radius:14px!important;box-shadow:0 1px 2px rgba(16,24,40,.035),0 9px 24px rgba(16,24,40,.03)!important}
+.customers-page .customer-meta-card--full .refined-meta-form{max-width:none}

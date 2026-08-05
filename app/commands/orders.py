@@ -9,6 +9,8 @@ from app.keyboards import orders_keyboard
 from app.services.message_service import (
     begin_screen,
     forget_message,
+    safe_callback_answer,
+    safe_edit_screen,
     send_screen_text,
     track_callback_message,
 )
@@ -31,12 +33,13 @@ async def send_orders(
     keyboard = orders_keyboard(orders, lang)
 
     if edit and update.callback_query:
-        await update.callback_query.edit_message_text(
+        await safe_edit_screen(
+            update,
+            context,
             text,
             parse_mode=ParseMode.HTML,
             reply_markup=keyboard,
         )
-        await track_callback_message(update, context)
         return
 
     await begin_screen(update, context)
@@ -66,13 +69,16 @@ async def show_order_detail(
     lang = get_user_language(user.id) if user else "vi"
 
     if not user or not order or int(order["telegram_id"]) != user.id:
-        await update.callback_query.answer(
+        await safe_callback_answer(
+            update,
             "Bạn không có quyền xem đơn này.",
             show_alert=True,
         )
         return
 
-    await update.callback_query.edit_message_text(
+    detail_message = await safe_edit_screen(
+        update,
+        context,
         order_detail_text(order, lang),
         parse_mode=ParseMode.HTML,
         reply_markup=orders_keyboard([], lang),
@@ -80,7 +86,7 @@ async def show_order_detail(
     )
 
     # Đơn đã giao có thể chứa tài khoản/mật khẩu, không tự xóa ở lần điều hướng sau.
-    if order.get("delivery_text") and update.callback_query.message:
-        forget_message(context, update.callback_query.message.message_id)
+    if order.get("delivery_text") and detail_message:
+        forget_message(context, detail_message.message_id)
     else:
         await track_callback_message(update, context)

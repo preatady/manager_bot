@@ -3,7 +3,6 @@ import csv
 import hashlib
 import html
 import hmac
-import inspect
 import json
 import re
 import time
@@ -43,6 +42,7 @@ from app.database import (
 from app.i18n import t
 from app.services.content_service import CONTENT_LABELS, AVAILABLE_VARIABLES, default_content
 from app.services.catalog_service import catalog_service
+from app.services.sepay_reconcile import reconcile_sepay_transactions, notify_topup_success
 from app.utils import product_token
 from app.admin import repository as admin_repo
 from app.admin.routes import router as admin_router
@@ -355,10 +355,9 @@ def _localized_product_message(
     *,
     stock_delta: int | None = None,
 ) -> str:
-    """Tin quảng cáo sản phẩm dạng plain-text, ngắn và an toàn.
+    """Tạo nội dung broadcast theo một form bán hàng thống nhất.
 
-    Không dùng Telegram HTML ở broadcast để tên sản phẩm/nội dung có ký tự
-    < > & không thể làm lỗi `Can't parse entities`.
+    Dùng plain-text để tên sản phẩm có ký tự < > & vẫn gửi an toàn.
     """
     name = str(product.get("name") or "Sản phẩm").strip()
     price = format_vnd(product.get("effective_vnd"))
@@ -369,57 +368,64 @@ def _localized_product_message(
 
     if lang == "en":
         lines = [
-            f"🔥 {name}",
-            f"➕ Added: {added}",
-            f"📦 Current stock: {stock}",
-            f"💵 Price: {price}",
+            "🔥 NEW STOCK ARRIVAL",
+            "",
+            f"➕ Product: {name}",
+            f"💵 Current price: {price}",
+            f"📦 Newly available: {added}",
+            "",
+            "Stock may sell out quickly. Buy now!!!",
         ]
         if note:
             lines += ["", f"📝 {note}"]
-        lines += ["", "👇 Tap the button below to view and buy now."]
         return "\n".join(lines)
 
     if lang == "zh":
         lines = [
-            f"🔥 {name}",
-            f"➕ 新增：{added}",
-            f"📦 当前库存：{stock}",
-            f"💵 价格：{price}",
+            "🔥 新货到店",
+            "",
+            f"➕ 产品：{name}",
+            f"💵 当前价格：{price}",
+            f"📦 本次到货：{added}",
+            "",
+            "库存可能很快售罄。立即购买！！！",
         ]
         if note:
             lines += ["", f"📝 {note}"]
-        lines += ["", "👇 点击下方按钮查看并立即购买。"]
         return "\n".join(lines)
 
     lines = [
-        f"🔥 {name}",
-        f"➕ Thêm: {added}",
-        f"📦 Tồn kho hiện tại: {stock}",
-        f"💵 Giá: {price}",
+        "🔥 HÀNG MỚI VỀ",
+        "",
+        f"➕ Sản phẩm: {name}",
+        f"💵 Giá hiện tại: {price}",
+        f"📦 Kho vừa có: {added}",
+        "",
+        "Số lượng có thể hết nhanh. Mua Ngay!!!",
     ]
     if note:
         lines += ["", f"📝 {note}"]
-    lines += ["", "👇 Bấm nút bên dưới để xem và mua ngay."]
     return "\n".join(lines)
 
+def _product_buy_keyboard(
+    product: dict[str, Any],
+    lang: str = "vi",
+    cta_text: str = "",
+) -> InlineKeyboardMarkup:
+    product_id = str(product.get("id") or "").strip()
+    price = format_vnd(product.get("effective_vnd"))
+    base = str(cta_text or "").strip() or t("buy_now", lang)
+    base = re.sub(r"^\s*🛒\s*", "", base).strip()
+    base = re.sub(r"\s*[•|·-]\s*[0-9][0-9.,]*\s*[đ₫]?\s*$", "", base, flags=re.IGNORECASE).strip()
+    label = f"🛒 {base or 'Mua Ngay'} • {price}"
 
-def _supports_button_style() -> bool:
-    try:
-        return "style" in inspect.signature(InlineKeyboardButton).parameters
-    except Exception:
-        return False
-
-
-def _product_buy_keyboard(product_id: str, lang: str = "vi", cta_text: str = "") -> InlineKeyboardMarkup:
-    label = str(cta_text or "").strip() or t("buy_now", lang)
-    if "🛒" not in label:
-        label = f"🛒 {label}"
     kwargs: dict[str, Any] = {
-        "text": label,
-        "callback_data": f"pd:{product_token(str(product_id))}",
+        "text": label[:64],
+        "callback_data": f"pd:{product_token(product_id)}",
     }
-    if _supports_button_style():
-        kwargs["style"] = "success"
+    # Không gán style="success": Telegram sẽ dùng nền nút mặc định theo
+    # theme của khách thay vì ép nền xanh. Bot API không hỗ trợ CSS hoặc
+    # độ trong suốt tùy chỉnh cho inline keyboard.
     return InlineKeyboardMarkup([[InlineKeyboardButton(**kwargs)]])
 
 
@@ -492,7 +498,7 @@ async def _broadcast_text_to_users(
             text = _localized_product_message(lang, product, "") if product else t("broadcast_global_title", lang)
         try:
             reply_markup = (
-                _product_buy_keyboard(str(product.get("id")), lang, cta_text)
+                _product_buy_keyboard(product, lang, cta_text)
                 if product and product.get("id")
                 else None
             )
@@ -546,7 +552,7 @@ async def _send_test_message(
     if not text:
         text = _localized_product_message("vi", product, "") if product else t("broadcast_global_title", "vi")
     reply_markup = (
-        _product_buy_keyboard(str(product.get("id")), "vi", cta_text)
+        _product_buy_keyboard(product, "vi", cta_text)
         if product and product.get("id")
         else None
     )
@@ -653,7 +659,7 @@ async def _process_auto_broadcast_rules_once() -> None:
                     audience=str(current_rule.get("audience") or "all"),
                     active_days=int(current_rule.get("active_days") or 30),
                     started_only=bool(current_rule.get("started_only", 1)),
-                    cta_text=str(current_rule.get("cta_text") or "Mua ngay"),
+                    cta_text=str(current_rule.get("cta_text") or "Mua Ngay"),
                 )
                 update_auto_broadcast_runtime(
                     product_id,
@@ -683,23 +689,50 @@ async def _auto_broadcast_worker() -> None:
 _auto_worker_task: asyncio.Task | None = None
 
 
+async def _sepay_reconcile_worker() -> None:
+    # Startup recovery: give the web server a moment to finish booting, then
+    # reconcile recent transactions. This covers webhook downtime/restarts.
+    await asyncio.sleep(10)
+    while True:
+        try:
+            if settings.sepay_api_token:
+                await reconcile_sepay_transactions(
+                    hours=settings.sepay_reconcile_hours,
+                    notify_callback=notify_topup_success,
+                )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # Reconciliation is a safety net. A temporary SePay/network error
+            # must never stop SmartOps or the normal webhook path.
+            pass
+        await asyncio.sleep(settings.sepay_reconcile_interval_seconds)
+
+
+_sepay_reconcile_task: asyncio.Task | None = None
+
+
 @app.on_event("startup")
 async def _start_auto_broadcast_worker() -> None:
-    global _auto_worker_task
+    global _auto_worker_task, _sepay_reconcile_task
     if _auto_worker_task is None or _auto_worker_task.done():
         _auto_worker_task = asyncio.create_task(_auto_broadcast_worker())
+    if settings.sepay_api_token and (_sepay_reconcile_task is None or _sepay_reconcile_task.done()):
+        _sepay_reconcile_task = asyncio.create_task(_sepay_reconcile_worker())
 
 
 @app.on_event("shutdown")
 async def _stop_auto_broadcast_worker() -> None:
-    global _auto_worker_task
-    if _auto_worker_task and not _auto_worker_task.done():
-        _auto_worker_task.cancel()
-        try:
-            await _auto_worker_task
-        except asyncio.CancelledError:
-            pass
+    global _auto_worker_task, _sepay_reconcile_task
+    for task in (_auto_worker_task, _sepay_reconcile_task):
+        if task and not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
     _auto_worker_task = None
+    _sepay_reconcile_task = None
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -721,6 +754,7 @@ async def dashboard(request: Request) -> HTMLResponse:
 
     rows.sort(key=lambda item: item["name"].lower())
     stats = summarize_dashboard(rows)
+    session = session_from_request(request) or {}
 
     return templates.TemplateResponse(
         request=request,
@@ -735,7 +769,10 @@ async def dashboard(request: Request) -> HTMLResponse:
             "notice": notice,
             "recent_broadcasts": recent_broadcasts(),
             "provider_status": catalog_service.provider_status,
-            "active": "products",
+            "active": "pricing",
+            "page_title": "Pricing Studio",
+            "csrf_token": session.get("csrf", ""),
+            "now_text": datetime.now().strftime("%H:%M · %d/%m/%Y"),
         },
     )
 
@@ -1168,7 +1205,7 @@ async def save_broadcast_rule(
     audience: str = Form("all"),
     active_days: int = Form(30),
     started_only: str | None = Form(None),
-    cta_text: str = Form("Mua ngay"),
+    cta_text: str = Form("Mua Ngay"),
 ):
     if condition_type not in {"stock_increase", "stock_gte"}:
         return action_response(request, "Điều kiện tự động không hợp lệ.", success=False)

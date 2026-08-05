@@ -1,0 +1,173 @@
+/* SmartOps v10 — Pricing Studio alignment */
+.pricing-studio-v10{
+  --p10-bg:#080d17;--p10-panel:#101827;--p10-panel2:#131d2d;--p10-line:rgba(148,163,184,.14);--p10-text:#f3f6fb;--p10-muted:#8290a5;
+  --p10-blue:#5b7cfa;--p10-violet:#8a63ff;--p10-green:#31c982;--p10-red:#ff647c;--p10-amber:#f3aa48;
+  background:radial-gradient(850px circle at 18% -10%,rgba(91,124,250,.13),transparent 44%),radial-gradient(720px circle at 90% 0%,rgba(138,99,255,.09),transparent 42%),#080d17!important;
+  color:var(--p10-text);font-family:"Be Vietnam Pro","Segoe UI",sans-serif!important;
+}
+.pricing-studio-v10 .legacy-smartops-side{width:224px!important;padding:20px 13px 15px!important;background:rgba(9,14,24,.97)!important;border-right:1px solid rgba(255,255,255,.055)!important;box-shadow:18px 0 60px rgba(0,0,0,.16)!important}
+.pricing-studio-v10 .legacy-brand{padding:4px 8px 18px!important}.pricing-studio-v10 .legacy-brand-mark{width:40px!important;height:40px!important;border-radius:13px!important;background:linear-gradient(145deg,#5b83ff,#675cf4 55%,#875eea)!important;box-shadow:0 12px 28px rgba(77,103,239,.34)!important}.pricing-studio-v10 .legacy-brand>b{font-size:16px!important}.pricing-studio-v10 .legacy-brand small{font-size:7px!important;letter-spacing:.17em!important;color:#718096!important}
+.pricing-studio-v10 .legacy-nav-label{padding:0 10px 7px!important;color:#586679!important;font-size:7px!important;letter-spacing:.17em!important}.pricing-studio-v10 .legacy-nav-inline{margin-top:14px!important;padding-top:2px!important}
+.pricing-studio-v10 .legacy-smartops-side nav>a{height:40px!important;margin:2px 0!important;padding:0 9px!important;border-radius:11px!important;color:#8d9bad!important;gap:9px!important}.pricing-studio-v10 .legacy-smartops-side nav>a i{width:29px!important;height:29px!important;border-radius:9px!important;background:transparent!important}.pricing-studio-v10 .legacy-smartops-side nav>a span{font-size:10px!important;font-weight:600!important}.pricing-studio-v10 .legacy-smartops-side nav>a:hover{transform:translateX(2px)!important;background:rgba(255,255,255,.045)!important;color:#eef3fb!important}.pricing-studio-v10 .legacy-smartops-side nav>a.on{background:linear-gradient(100deg,rgba(91,124,250,.20),rgba(138,99,255,.08))!important;color:#fff!important;box-shadow:inset 0 0 0 1px rgba(120,143,255,.09)!important}.pricing-studio-v10 .legacy-pricing-link{color:#b9a9dd!important}.pricing-studio-v10 .legacy-pricing-link em{margin-left:auto;border:1px solid rgba(138,99,255,.16);background:rgba(138,99,255,.12);border-radius:5px;padding:2px 5px;color:#c4b1ff;font-style:normal;font:700 6px Manrope,sans-serif;letter-spacing:.07em}
+.pricing-studio-v10 .legacy-side-foot{border-color:rgba(148,163,184,.12)!important;background:rgba(255,255,255,.025)!important}.pricing-studio-v10 .legacy-back{color:#69788c!important}.pricing-studio-v10 .legacy-back:hover{background:rgba(255,255,255,.035)!important;color:#dbe4ef!important}
+.pricing-studio-v10>.page{margin-left:224px!important;width:calc(100% - 224px)!important;padding:0 20px 28px!important}
+.pricing-studio-v10 .topbar{height:72px!important;margin:0 -20px 17px!important;padding:0 21px!important;border:0!important;border-bottom:1px solid var(--p10-line)!important;border-radius:0!important;background:rgba(8,13,23,.78)!important;backdrop-filter:blur(22px) saturate(135%)!important;box-shadow:none!important;position:sticky!important;top:0!important;z-index:45!important}.pricing-studio-v10 .shop-logo{width:38px!important;height:38px!important;border-radius:12px!important;background:linear-gradient(145deg,#5577fb,#765cf4)!important;box-shadow:0 9px 22px rgba(79,110,247,.24)!important}.pricing-studio-v10 .brand-title{font-family:Manrope,sans-serif!important;font-size:16px!important;color:var(--p10-text)!important}.pricing-studio-v10 .brand-sub{font-size:7.5px!important;color:#68768a!important}.pricing-studio-v10 .top-status{border-color:var(--p10-line)!important}.pricing-studio-v10 .status-item{color:var(--p10-muted)!important;font-size:8px!important}.pricing-studio-v10 .top-status>div[style]{background:var(--p10-line)!important}
+.pricing-studio-v10 .control,.pricing-studio-v10 .btn{height:36px!important;border-radius:10px!important;border:1px solid var(--p10-line)!important;background:rgba(255,255,255,.025)!important;color:#b5c0ce!important;box-shadow:none!important;font-size:8.5px!important}.pricing-studio-v10 .btn:hover,.pricing-studio-v10 .control:hover{transform:translateY(-1px)!important;background:rgba(255,255,255,.045)!important;border-color:rgba(148,163,184,.24)!important}.pricing-studio-v10 .btn.primary{background:linear-gradient(135deg,#5778f7,#7658ed)!important;color:#fff!important;border-color:rgba(124,104,255,.34)!important;box-shadow:0 9px 22px rgba(76,91,220,.22)!important}
+.pricing-studio-v10 .workspace{grid-template-columns:minmax(0,1fr) 330px!important;gap:12px!important;margin-top:0!important}.pricing-studio-v10 .kpis{gap:10px!important}.pricing-studio-v10 .kpi{height:104px!important;padding:15px!important;border-radius:16px!important;border:1px solid var(--p10-line)!important;background:linear-gradient(180deg,var(--p10-panel),#0f1725)!important;box-shadow:0 16px 42px rgba(0,0,0,.20)!important}.pricing-studio-v10 .kpi:hover{transform:translateY(-2px)!important;border-color:rgba(113,139,255,.20)!important;box-shadow:0 24px 60px rgba(0,0,0,.28)!important}.pricing-studio-v10 .kpi-icon{width:42px!important;height:42px!important;border-radius:12px!important;box-shadow:none!important}.pricing-studio-v10 .kpi-label{font-size:7px!important;color:#76859a!important}.pricing-studio-v10 .kpi-value{font:800 20px Manrope,sans-serif!important;color:var(--p10-text)!important}.pricing-studio-v10 .kpi-sub{font-size:7px!important;color:#65748a!important}
+.pricing-studio-v10 .board{margin-top:11px!important;border-radius:17px!important;border:1px solid var(--p10-line)!important;background:var(--p10-panel)!important;box-shadow:0 16px 42px rgba(0,0,0,.22)!important;overflow:hidden!important}.pricing-studio-v10 .filterbar{height:66px!important;padding:11px 13px!important;border-bottom:1px solid var(--p10-line)!important;background:rgba(255,255,255,.01)!important}.pricing-studio-v10 .field-control,.pricing-studio-v10 .brand-trigger,.pricing-studio-v10 .export-btn{height:39px!important;border:1px solid var(--p10-line)!important;border-radius:9px!important;background:var(--p10-panel2)!important;color:#b5c0ce!important;box-shadow:none!important;font-size:8.5px!important}.pricing-studio-v10 .field-control::placeholder{color:#67758a!important}.pricing-studio-v10 .field-control:focus{border-color:rgba(91,124,250,.42)!important;box-shadow:0 0 0 3px rgba(91,124,250,.08)!important}.pricing-studio-v10 .brand-panel,.pricing-studio-v10 .pricing-popover{background:#111a29!important;border-color:var(--p10-line)!important;color:var(--p10-text)!important;box-shadow:0 24px 70px rgba(0,0,0,.40)!important}.pricing-studio-v10 .brand-panel-search input{color:var(--p10-text)!important}.pricing-studio-v10 .brand-option{color:#aab5c4!important}.pricing-studio-v10 .brand-option:hover,.pricing-studio-v10 .brand-option.active{background:rgba(91,124,250,.08)!important;color:#fff!important}
+.pricing-studio-v10 .bulkbar{border-color:var(--p10-line)!important}.pricing-studio-v10 .bulk-selected{color:#8290a5!important}.pricing-studio-v10 .bulk-btn{border-color:var(--p10-line)!important;background:var(--p10-panel2)!important;color:#aab6c5!important}.pricing-studio-v10 .bulk-btn:hover{background:rgba(255,255,255,.045)!important}.pricing-studio-v10 .table-head{background:rgba(255,255,255,.018)!important;color:#6f7e93!important;border-color:var(--p10-line)!important}.pricing-studio-v10 .product-row{border-color:rgba(148,163,184,.075)!important;color:#cbd5e1!important}.pricing-studio-v10 .product-row:hover{background:linear-gradient(90deg,rgba(91,124,250,.045),rgba(91,124,250,.008) 66%,transparent)!important;box-shadow:inset 3px 0 #6787ff!important}.pricing-studio-v10 .product-name{color:#e8edf5!important}.pricing-studio-v10 .badge,.pricing-studio-v10 .provider-badge{box-shadow:none!important}.pricing-studio-v10 .money-main{font-family:Manrope,sans-serif!important}.pricing-studio-v10 .money-sub,.pricing-studio-v10 .pricing-helper{color:#6f7e91!important}.pricing-studio-v10 .pricing-trigger{background:var(--p10-panel2)!important;border-color:var(--p10-line)!important;color:#aeb9c7!important}.pricing-studio-v10 .status-pill{box-shadow:none!important}
+.pricing-studio-v10 .drawer{top:87px!important;min-height:calc(100vh - 107px)!important;max-height:calc(100vh - 107px)!important;border-radius:17px!important;border:1px solid var(--p10-line)!important;background:rgba(16,24,39,.97)!important;color:var(--p10-text)!important;box-shadow:0 28px 80px rgba(0,0,0,.38)!important;backdrop-filter:blur(18px)!important}.pricing-studio-v10 .drawer-head{background:linear-gradient(180deg,rgba(91,124,250,.04),transparent)!important;border-color:var(--p10-line)!important}.pricing-studio-v10 .drawer-title,.pricing-studio-v10 .drawer-pname,.pricing-studio-v10 .section-label{color:var(--p10-text)!important}.pricing-studio-v10 .drawer-meta,.pricing-studio-v10 .input-label,.pricing-studio-v10 .radio-row,.pricing-studio-v10 .check-row{color:var(--p10-muted)!important}.pricing-studio-v10 .tabs{background:#0c1421!important;border-color:var(--p10-line)!important}.pricing-studio-v10 .tab{color:#728197!important}.pricing-studio-v10 .tab.active{background:rgba(91,124,250,.10)!important;color:#b6c5ff!important;box-shadow:none!important}.pricing-studio-v10 .message-box,.pricing-studio-v10 .drawer-input,.pricing-studio-v10 .drawer-select,.pricing-studio-v10 .message-text{background:#0d1522!important;border-color:var(--p10-line)!important;color:#cdd5e0!important}.pricing-studio-v10 .auto-panel{background:#0d1522!important;border-color:var(--p10-line)!important;box-shadow:none!important}
+.pricing-studio-v10 .toast{border-radius:11px!important;box-shadow:0 16px 42px rgba(0,0,0,.20)!important}
+@media(max-width:1320px){.pricing-studio-v10 .legacy-smartops-side{width:205px!important}.pricing-studio-v10>.page{margin-left:205px!important;width:calc(100% - 205px)!important}.pricing-studio-v10 .workspace{grid-template-columns:minmax(0,1fr) 300px!important}}
+@media(max-width:1080px){.pricing-studio-v10 .legacy-smartops-side{display:none!important}.pricing-studio-v10>.page{margin-left:0!important;width:100%!important}.pricing-studio-v10 .drawer{top:14px!important;min-height:calc(100vh - 28px)!important;max-height:calc(100vh - 28px)!important}}
+@media(prefers-reduced-motion:reduce){.pricing-studio-v10 *{animation-duration:.001ms!important;transition-duration:.001ms!important}}
+
+/* v10 readability pass */
+.pricing-studio-v10 .legacy-brand small{font-size:8px!important}.pricing-studio-v10 .legacy-nav-label{font-size:8px!important}.pricing-studio-v10 .legacy-smartops-side nav>a span{font-size:11px!important}.pricing-studio-v10 .legacy-pricing-link em{font-size:7px!important}
+.pricing-studio-v10 .brand-sub{font-size:8.5px!important}.pricing-studio-v10 .status-item{font-size:9px!important}.pricing-studio-v10 .control,.pricing-studio-v10 .btn{font-size:9.5px!important}
+.pricing-studio-v10 .kpi-label{font-size:8px!important}.pricing-studio-v10 .kpi-value{font-size:22px!important}.pricing-studio-v10 .kpi-sub{font-size:8.5px!important}
+.pricing-studio-v10 .field-control,.pricing-studio-v10 .brand-trigger,.pricing-studio-v10 .export-btn{font-size:10px!important}.pricing-studio-v10 .bulk-selected{font-size:9.5px!important}.pricing-studio-v10 .bulk-btn{font-size:9px!important}
+.pricing-studio-v10 .table-head{font-size:8.5px!important}.pricing-studio-v10 .product-name{font-size:11px!important}.pricing-studio-v10 .money-sub,.pricing-studio-v10 .pricing-helper{font-size:8.5px!important}.pricing-studio-v10 .pricing-trigger{font-size:9.5px!important}.pricing-studio-v10 .status-pill{font-size:8.5px!important}
+.pricing-studio-v10 .drawer-title{font-size:14px!important}.pricing-studio-v10 .drawer-pname{font-size:11.5px!important}.pricing-studio-v10 .drawer-meta,.pricing-studio-v10 .input-label,.pricing-studio-v10 .radio-row,.pricing-studio-v10 .check-row{font-size:9.5px!important}.pricing-studio-v10 .section-label{font-size:10px!important}.pricing-studio-v10 .tab{font-size:9.5px!important}.pricing-studio-v10 .message-text,.pricing-studio-v10 .drawer-input,.pricing-studio-v10 .drawer-select{font-size:10px!important}
+
+/* SmartOps v11.1 pricing readability repair */
+.pricing-studio-v10{font-family:"Be Vietnam Pro","Plus Jakarta Sans",Inter,"Segoe UI",sans-serif!important;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;font-synthesis-weight:none;color:#0f172a}
+.pricing-studio-v10 .legacy-brand b{font-size:17px!important}.pricing-studio-v10 .legacy-brand small{font-size:9px!important}.pricing-studio-v10 .legacy-nav-label{font-size:9px!important}.pricing-studio-v10 .legacy-smartops-side nav a{font-size:13px!important;height:45px!important}.pricing-studio-v10 .legacy-side-foot b{font-size:11px!important}.pricing-studio-v10 .legacy-side-foot small,.pricing-studio-v10 .legacy-back{font-size:9.5px!important}
+.pricing-studio-v10 .brand-title{font-size:20px!important}.pricing-studio-v10 .brand-sub{font-size:10.5px!important}.pricing-studio-v10 .status-item{font-size:11.5px!important}.pricing-studio-v10 .control,.pricing-studio-v10 .btn{font-size:12px!important;height:41px!important}
+.pricing-studio-v10 .kpi{height:120px!important}.pricing-studio-v10 .kpi-label{font-size:10px!important}.pricing-studio-v10 .kpi-value{font-size:27px!important}.pricing-studio-v10 .kpi-sub{font-size:10.5px!important}
+.pricing-studio-v10 .field-control,.pricing-studio-v10 .brand-trigger,.pricing-studio-v10 .export-btn{font-size:12px!important;height:43px!important}.pricing-studio-v10 .bulk-selected{font-size:11.5px!important}.pricing-studio-v10 .bulk-btn{font-size:10.5px!important;height:35px!important}
+.pricing-studio-v10 .table-head{font-size:9.5px!important;height:48px!important}.pricing-studio-v10 .product-row{min-height:72px!important}.pricing-studio-v10 .product-name{font-size:13.5px!important;max-width:300px!important}.pricing-studio-v10 .badge{font-size:9px!important}.pricing-studio-v10 .money-main{font-size:17px!important}.pricing-studio-v10 .money-sub{font-size:10px!important}.pricing-studio-v10 .profit{font-size:15px!important}.pricing-studio-v10 .pricing-trigger{font-size:11px!important}.pricing-studio-v10 .pricing-helper{font-size:9.5px!important}.pricing-studio-v10 .status-pill{font-size:9.5px!important;height:23px!important}
+.pricing-studio-v10 .drawer-title{font-size:16px!important}.pricing-studio-v10 .drawer-pname{font-size:13.5px!important}.pricing-studio-v10 .drawer-meta{font-size:10.5px!important}.pricing-studio-v10 .section-label{font-size:11px!important}.pricing-studio-v10 .tab{font-size:10.5px!important}.pricing-studio-v10 .message-text{font-size:11.5px!important;line-height:1.7!important}.pricing-studio-v10 .drawer-input,.pricing-studio-v10 .drawer-select{font-size:11.5px!important}.pricing-studio-v10 .radio-row,.pricing-studio-v10 .check-row{font-size:10.5px!important}
+
+
+/* v11.2 unified pricing refinement
+   remove tiny-font legacy feeling and align with SmartOps dark shell */
+.pricing-studio-v10{
+  --p10-bg:#08101b;
+  --p10-panel:#0f1828;
+  --p10-panel2:#111c2d;
+  --p10-line:rgba(148,163,184,.15);
+  --p10-line-2:rgba(148,163,184,.22);
+  --p10-text:#eef3fb;
+  --p10-muted:#94a3b8;
+  --p10-soft:#cbd5e1;
+  background:
+    radial-gradient(900px circle at 16% -12%,rgba(91,124,250,.14),transparent 44%),
+    radial-gradient(720px circle at 88% 2%,rgba(138,99,255,.10),transparent 40%),
+    var(--p10-bg)!important;
+  color:var(--p10-text)!important;
+  font-family:"Be Vietnam Pro",Inter,"Segoe UI",sans-serif!important;
+  text-rendering:optimizeLegibility;
+  -webkit-font-smoothing:antialiased;
+}
+.pricing-studio-v10 > .page{padding:0 22px 30px!important}
+.pricing-studio-v10 .topbar{height:74px!important;margin:0 -22px 18px!important;padding:0 22px!important;background:rgba(8,13,23,.84)!important;border-bottom:1px solid var(--p10-line)!important;backdrop-filter:blur(18px) saturate(135%)!important}
+.pricing-studio-v10 .brand-title{font-family:Manrope,"Be Vietnam Pro",sans-serif!important;font-size:18px!important;font-weight:800!important;color:var(--p10-text)!important;letter-spacing:-.03em!important}
+.pricing-studio-v10 .brand-sub{font-size:11px!important;color:#7c8aa0!important;font-weight:600!important}
+.pricing-studio-v10 .status-item{font-size:12px!important;font-weight:600!important;color:#a0aec0!important}
+.pricing-studio-v10 .control,.pricing-studio-v10 .btn{height:38px!important;padding:0 14px!important;font-size:12px!important;font-weight:700!important;border-radius:11px!important;letter-spacing:-.01em!important}
+.pricing-studio-v10 .btn.primary{box-shadow:0 10px 26px rgba(91,124,250,.26)!important}
+
+.pricing-studio-v10 .kpis{gap:12px!important}
+.pricing-studio-v10 .kpi{height:104px!important;padding:17px 18px!important;border-radius:16px!important;border:1px solid var(--p10-line)!important;background:linear-gradient(180deg,rgba(16,24,39,.98),rgba(14,22,35,.98))!important;box-shadow:0 16px 40px rgba(0,0,0,.22)!important}
+.pricing-studio-v10 .kpi-icon{width:44px!important;height:44px!important;border-radius:13px!important}
+.pricing-studio-v10 .kpi-label{font-size:10.5px!important;letter-spacing:.09em!important;color:#7f8da4!important;font-weight:800!important}
+.pricing-studio-v10 .kpi-value{font-family:Manrope,"Be Vietnam Pro",sans-serif!important;font-size:30px!important;line-height:1.02!important;color:#f8fbff!important}
+.pricing-studio-v10 .kpi-sub{font-size:11.5px!important;color:#8694aa!important;font-weight:600!important}
+
+.pricing-studio-v10 .board{margin-top:14px!important;border-radius:18px!important;border:1px solid var(--p10-line)!important;background:linear-gradient(180deg,rgba(15,24,40,.98),rgba(13,22,35,.98))!important;box-shadow:0 18px 48px rgba(0,0,0,.24)!important}
+.pricing-studio-v10 .filterbar{height:68px!important;padding:12px 14px!important;gap:12px!important;border-bottom:1px solid var(--p10-line)!important;background:rgba(255,255,255,.012)!important}
+.pricing-studio-v10 .field-control,.pricing-studio-v10 .brand-trigger,.pricing-studio-v10 .export-btn{height:40px!important;border-radius:11px!important;border:1px solid var(--p10-line)!important;background:rgba(255,255,255,.022)!important;color:#d8e0ea!important;font-size:12px!important;font-weight:600!important}
+.pricing-studio-v10 .field-control::placeholder{color:#7d8ca2!important}
+.pricing-studio-v10 .field-control:focus,.pricing-studio-v10 .brand-trigger:focus,.pricing-studio-v10 .export-btn:focus{border-color:rgba(91,124,250,.44)!important;box-shadow:0 0 0 4px rgba(91,124,250,.10)!important}
+.pricing-studio-v10 .bulkbar{min-height:60px!important;padding:10px 0!important;margin:0 14px!important;gap:10px!important;border-bottom:1px solid var(--p10-line)!important}
+.pricing-studio-v10 .bulk-selected{font-size:12px!important;font-weight:700!important;color:#dce4ef!important}
+.pricing-studio-v10 .bulk-btn{height:34px!important;padding:0 12px!important;border-radius:10px!important;font-size:10.5px!important;font-weight:700!important}
+.pricing-studio-v10 .clear-select{font-size:12px!important;font-weight:700!important}
+
+.pricing-studio-v10 .table-head,.pricing-studio-v10 .product-row{grid-template-columns:40px 2.05fr .92fr 1.08fr .95fr .88fr .48fr .86fr .64fr!important}
+.pricing-studio-v10 .table-head{height:49px!important;padding:0 16px!important;background:rgba(255,255,255,.016)!important;color:#7e8ca3!important;border-bottom:1px solid var(--p10-line)!important;font-size:10.5px!important;letter-spacing:.10em!important}
+.pricing-studio-v10 .product-row{min-height:72px!important;padding:9px 16px!important;border-bottom:1px solid rgba(148,163,184,.08)!important;color:#d2dae6!important}
+.pricing-studio-v10 .product-row:hover{background:linear-gradient(90deg,rgba(91,124,250,.06),rgba(91,124,250,.012) 66%,transparent)!important;box-shadow:inset 3px 0 #6787ff!important}
+.pricing-studio-v10 .brand-icon{width:40px!important;height:40px!important;border-radius:12px!important;border-color:rgba(255,255,255,.09)!important;background:rgba(255,255,255,.06)!important}
+.pricing-studio-v10 .product-name{font-size:13.5px!important;font-weight:750!important;color:#eef3fb!important;max-width:330px!important;line-height:1.42!important}
+.pricing-studio-v10 .badges{gap:5px!important;margin-top:6px!important}
+.pricing-studio-v10 .badge,.pricing-studio-v10 .provider-badge{height:20px!important;border-radius:7px!important;font-size:10px!important;font-weight:700!important}
+.pricing-studio-v10 .money-main{font-family:Manrope,"Be Vietnam Pro",sans-serif!important;font-size:17px!important;font-weight:800!important;line-height:1.06!important}
+.pricing-studio-v10 .money-sub{font-size:10px!important;font-weight:650!important;color:#7e8ba0!important}
+.pricing-studio-v10 .profit{font-family:Manrope,"Be Vietnam Pro",sans-serif!important;font-size:15.5px!important;font-weight:800!important}
+.pricing-studio-v10 .pricing-trigger{width:138px!important;height:35px!important;padding:0 10px!important;border-radius:10px!important;background:rgba(255,255,255,.022)!important;border:1px solid var(--p10-line)!important;color:#d6ddeb!important;font-size:11px!important;font-weight:700!important}
+.pricing-studio-v10 .pricing-helper{font-size:9.5px!important;color:#7e8ba0!important;font-weight:650!important}
+.pricing-studio-v10 .stock-number{font-family:Manrope,"Be Vietnam Pro",sans-serif!important;font-size:14px!important;font-weight:800!important;color:#eef3fb!important}
+.pricing-studio-v10 .status-pill{height:24px!important;padding:0 10px!important;border-radius:999px!important;font-size:10px!important;font-weight:800!important;letter-spacing:.01em!important}
+.pricing-studio-v10 .icon-btn{width:32px!important;height:32px!important;border-radius:10px!important}
+
+.pricing-studio-v10 .drawer{top:84px!important;min-height:calc(100vh - 100px)!important;max-height:calc(100vh - 100px)!important;border-radius:20px!important;border:1px solid var(--p10-line)!important;background:rgba(12,18,30,.96)!important;box-shadow:0 28px 84px rgba(0,0,0,.40)!important;backdrop-filter:blur(16px)!important}
+.pricing-studio-v10 .drawer-head{height:62px!important;padding:0 18px!important;border-bottom:1px solid var(--p10-line)!important}
+.pricing-studio-v10 .drawer-title{font-family:Manrope,"Be Vietnam Pro",sans-serif!important;font-size:17px!important;font-weight:800!important;color:#f4f7fb!important}
+.pricing-studio-v10 .drawer-body{padding:18px!important}
+.pricing-studio-v10 .drawer-pname{font-size:14px!important;font-weight:750!important;color:#eef3fb!important}
+.pricing-studio-v10 .drawer-meta{font-size:11px!important;line-height:1.5!important;color:#8c9aae!important}
+.pricing-studio-v10 .section-label{font-size:11px!important;font-weight:800!important;letter-spacing:.05em!important;color:#a7b4c7!important}
+.pricing-studio-v10 .tabs{height:38px!important;border-radius:12px!important;background:#0b1320!important;border:1px solid var(--p10-line)!important;padding:3px!important}
+.pricing-studio-v10 .tab{font-size:10.5px!important;font-weight:700!important;border-radius:8px!important}
+.pricing-studio-v10 .tab.active{background:rgba(91,124,250,.14)!important;color:#dfe7ff!important}
+.pricing-studio-v10 .message-text{height:208px!important;padding:14px!important;font-size:11.5px!important;line-height:1.68!important;color:#d4dce8!important}
+.pricing-studio-v10 .drawer-input,.pricing-studio-v10 .drawer-select{height:40px!important;border-radius:11px!important;font-size:11.5px!important;color:#d8e0ea!important}
+.pricing-studio-v10 .radio-row,.pricing-studio-v10 .check-row{font-size:10.5px!important;color:#9eabbf!important;min-height:32px!important}
+.pricing-studio-v10 .auto-panel{border-radius:14px!important;background:#0d1522!important;border:1px solid var(--p10-line)!important}
+
+.pricing-studio-v10 .section-label,.pricing-studio-v10 .preview-title,.pricing-studio-v10 .card-title{color:#eef3fb!important}
+.pricing-studio-v10 .topbar,.pricing-studio-v10 .kpi,.pricing-studio-v10 .board,.pricing-studio-v10 .drawer,.pricing-studio-v10 .brand-panel,.pricing-studio-v10 .pricing-popover{transition:background .18s ease,border-color .18s ease,box-shadow .18s ease,transform .18s ease!important}
+
+@media (max-width: 1320px){
+  .pricing-studio-v10 > .page{padding:0 18px 26px!important}
+  .pricing-studio-v10 .workspace{grid-template-columns:minmax(0,1fr) 320px!important}
+}
+@media (max-width: 1080px){
+  .pricing-studio-v10 .workspace{display:block!important}
+  .pricing-studio-v10 .kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+
+/* =========================================================
+   v13.3 Pricing polish — bigger fonts, clearer controls,
+   better CTA effects, more comfortable working density.
+   ========================================================= */
+.pricing-studio-v10{
+  font-family:Inter,"Segoe UI",system-ui,sans-serif!important;
+  --p10-text:#171b17;
+  --p10-muted:#6f756d;
+}
+.pricing-studio-v10 .control,
+.pricing-studio-v10 .btn,
+.pricing-studio-v10 .field-control,
+.pricing-studio-v10 .brand-trigger,
+.pricing-studio-v10 .export-btn,
+.pricing-studio-v10 .pricing-trigger,
+.pricing-studio-v10 .drawer-input,
+.pricing-studio-v10 .drawer-select{font-family:Inter,"Segoe UI",system-ui,sans-serif!important}
+.pricing-studio-v10 .topbar{height:78px!important;padding:0 24px!important}
+.pricing-studio-v10 .brand-title{font-size:20px!important;font-weight:800!important}
+.pricing-studio-v10 .brand-sub{font-size:12px!important}
+.pricing-studio-v10 .status-item{font-size:12.5px!important}
+.pricing-studio-v10 .control,.pricing-studio-v10 .btn{height:42px!important;padding:0 16px!important;font-size:13px!important;font-weight:700!important;border-radius:13px!important;transition:transform .16s ease,box-shadow .18s ease,background .18s ease,border-color .18s ease!important}
+.pricing-studio-v10 .btn:hover,.pricing-studio-v10 .control:hover,.pricing-studio-v10 .export-btn:hover,.pricing-studio-v10 .pricing-trigger:hover{transform:translateY(-1px)!important;box-shadow:0 14px 28px rgba(15,23,42,.07)!important}
+.pricing-studio-v10 .btn.primary{box-shadow:0 14px 28px rgba(23,27,23,.14)!important}
+.pricing-studio-v10 .workspace{gap:16px!important;grid-template-columns:minmax(0,1fr) 360px!important}
+.pricing-studio-v10 .kpi{height:116px!important;padding:18px 20px!important;border-radius:18px!important}
+.pricing-studio-v10 .kpi-label{font-size:11px!important;letter-spacing:.09em!important}
+.pricing-studio-v10 .kpi-value{font-size:32px!important}
+.pricing-studio-v10 .kpi-sub{font-size:12px!important}
+.pricing-studio-v10 .filterbar{min-height:78px!important;height:auto!important;padding:14px 16px!important;gap:12px!important}
+.pricing-studio-v10 .field-control,.pricing-studio-v10 .brand-trigger,.pricing-studio-v10 .export-btn{height:44px!important;font-size:13px!important;border-radius:13px!important}
+.pricing-studio-v10 .bulkbar{padding:12px 0!important}.pricing-studio-v10 .bulk-btn{height:36px!important;font-size:11.5px!important}.pricing-studio-v10 .bulk-selected,.pricing-studio-v10 .clear-select{font-size:12.5px!important}
+.pricing-studio-v10 .table-head{height:52px!important;font-size:11px!important}
+.pricing-studio-v10 .product-row{min-height:78px!important;padding:11px 16px!important}
+.pricing-studio-v10 .product-name{font-size:14.5px!important;line-height:1.45!important;max-width:360px!important}
+.pricing-studio-v10 .badge,.pricing-studio-v10 .provider-badge{font-size:10.5px!important;height:21px!important}
+.pricing-studio-v10 .money-main{font-size:18px!important}.pricing-studio-v10 .money-sub{font-size:10.5px!important}.pricing-studio-v10 .profit{font-size:16px!important}.pricing-studio-v10 .stock-number{font-size:15px!important}.pricing-studio-v10 .status-pill{font-size:10.5px!important;height:25px!important}
+.pricing-studio-v10 .icon-btn{width:34px!important;height:34px!important;border-radius:11px!important}
+.pricing-studio-v10 .drawer{border-radius:22px!important}.pricing-studio-v10 .drawer-title{font-size:18px!important}.pricing-studio-v10 .drawer-body{padding:20px!important}.pricing-studio-v10 .section-label{font-size:11.5px!important}.pricing-studio-v10 .tab{font-size:11px!important}.pricing-studio-v10 .message-text{font-size:12px!important;line-height:1.72!important}.pricing-studio-v10 .drawer-input,.pricing-studio-v10 .drawer-select{height:42px!important;font-size:12px!important}.pricing-studio-v10 .radio-row,.pricing-studio-v10 .check-row{font-size:11px!important}.pricing-studio-v10 .card-title{font-size:14px!important}.pricing-studio-v10 .preview-title{font-size:12px!important}
+@media (max-width: 1320px){
+  .pricing-studio-v10 .workspace{grid-template-columns:minmax(0,1fr) 330px!important}
+}

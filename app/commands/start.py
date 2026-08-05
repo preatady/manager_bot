@@ -9,9 +9,9 @@ from app.i18n import LANGUAGES, t
 from app.keyboards import home_inline_keyboard, hot_products_keyboard, main_keyboard
 from app.services.catalog_service import catalog_service
 from app.services.message_service import (
+    safe_edit_screen,
     send_home_text,
     send_screen_text,
-    track_callback_message,
 )
 from app.views import hot_header_text, user_home_text
 
@@ -64,13 +64,14 @@ async def send_home(
     lang = str(db_user.get("preferred_language") or "vi")
 
     if edit and update.callback_query:
-        await update.callback_query.edit_message_text(
+        await safe_edit_screen(
+            update,
+            context,
             user_home_text(db_user, lang),
             parse_mode=ParseMode.HTML,
             reply_markup=home_inline_keyboard(lang),
             disable_web_page_preview=True,
         )
-        await track_callback_message(update, context)
         return
 
     await send_home_text(
@@ -117,7 +118,7 @@ async def start_command(
         await send_screen_text(
             update,
             context,
-            hot_header_text(len(hot_products), language),
+            hot_header_text(len(hot_products), language, hot_products),
             replace_existing=False,
             parse_mode=ParseMode.HTML,
             reply_markup=hot_products_keyboard(hot_products, language),
@@ -142,7 +143,9 @@ async def set_language_and_open_home(
         return
 
     set_user_language(user.id, language_code)
-    await query.edit_message_text(
+    await safe_edit_screen(
+        update,
+        context,
         t("language_saved", language_code),
         parse_mode=ParseMode.HTML,
     )
@@ -153,7 +156,7 @@ async def set_language_and_open_home(
         await send_screen_text(
             update,
             context,
-            hot_header_text(len(hot_products), language_code),
+            hot_header_text(len(hot_products), language_code, hot_products),
             replace_existing=False,
             parse_mode=ParseMode.HTML,
             reply_markup=hot_products_keyboard(hot_products, language_code),
