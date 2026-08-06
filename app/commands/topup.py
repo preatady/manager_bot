@@ -13,8 +13,7 @@ from app.database import create_topup_request, get_user_language, upsert_user
 from app.i18n import t
 from app.services.content_service import default_content, render_content
 from app.services.message_service import (
-    begin_screen,
-    safe_edit_screen,
+    delete_trigger_message,
     send_screen_photo,
     send_screen_text,
     track_callback_message,
@@ -63,7 +62,9 @@ async def topup_command(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
 ) -> None:
-    await begin_screen(update, context)
+    # Không xóa màn hình hiện tại trước khi đã chắc chắn gửi được màn hình nạp.
+    # Đây là nguyên nhân gây hiện tượng "bấm Nạp tiền -> tin cũ biến mất -> không có tin mới"
+    # khi Telegram/DB/template gặp lỗi tạm thời.
     user_for_lang = update.effective_user
     lang = get_user_language(user_for_lang.id) if user_for_lang else "vi"
     args = context.args or []
@@ -71,6 +72,7 @@ async def topup_command(
     # /nap không có số tiền -> luôn hiện hướng dẫn, tuyệt đối không im lặng.
     if not args:
         await _send_topup_guide(update, context, lang)
+        await delete_trigger_message(update, context)
         return
 
     raw_amount = "".join(character for character in args[0] if character.isdigit())
@@ -92,11 +94,13 @@ async def topup_command(
                 else "Số tiền nạp tối thiểu là 10.000đ."
             ),
         )
+        await delete_trigger_message(update, context)
         return
 
     user = update.effective_user
     if not user:
         await send_screen_text(update, context, "Không xác định được tài khoản Telegram. Vui lòng gửi /start rồi thử lại.")
+        await delete_trigger_message(update, context)
         return
 
     upsert_user(user.id, user.full_name, user.username)
@@ -155,6 +159,7 @@ async def topup_command(
                 caption=text,
                 parse_mode=ParseMode.HTML,
             )
+            await delete_trigger_message(update, context)
             return
         except (BadRequest, TelegramError):
             # VietQR/Telegram lỗi tải ảnh không được phép làm /nap im lặng.
@@ -166,6 +171,7 @@ async def topup_command(
         text,
         parse_mode=ParseMode.HTML,
     )
+    await delete_trigger_message(update, context)
 
 
 async def topup_button(
@@ -180,20 +186,15 @@ async def topup_button(
         return
 
     try:
-        await safe_edit_screen(
-            update,
-            context,
+        await query.edit_message_text(
             text,
             parse_mode=ParseMode.HTML,
             reply_markup=InlineKeyboardMarkup(
                 [[InlineKeyboardButton(t("home", lang), callback_data="home")]]
             ),
         )
-    except BadRequest:
-        # Chỉ fallback khi Telegram từ chối nội dung/message một cách xác định
-        # (ví dụ template HTML lỗi). Lỗi mạng không được gửi thêm message vì
-        # Telegram có thể đã edit thành công, nếu gửi lại sẽ tạo bản sao.
-        logger.exception("Không edit được màn hình nạp tiền; dùng nội dung an toàn")
+        await track_callback_message(update, context)
+    except (BadRequest, TelegramError):
+        # Callback có thể xuất phát từ message không edit-text được hoặc template HTML lỗi.
+        logger.exception("Không edit được màn hình nạp tiền; gửi màn hình mới")
         await _send_topup_guide(update, context, lang)
-    except TelegramError:
-        raise

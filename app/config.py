@@ -65,6 +65,7 @@ class Settings:
     default_profit_vnd: int
     taikhoan_base_url: str
     sepay_api_key: str
+    # SePay Transaction API token dùng cho đối soát dự phòng; khác webhook API key.
     sepay_api_token: str
     sepay_reconcile_hours: int
     sepay_reconcile_interval_seconds: int
@@ -82,6 +83,14 @@ class Settings:
     datammo_price_multiplier: float
     datammo_poll_seconds: int
 
+    # CanBoSo Buyer API chạy như nguồn hàng thứ ba.
+    canboso_api_key: str
+    canboso_base_url: str
+    canboso_enabled: bool
+    canboso_purchase_enabled: bool
+    canboso_allow_usd_wallet: bool
+    canboso_include_slot_products: bool
+
     @property
     def support_link(self) -> str:
         username = self.support_username.lstrip("@")
@@ -94,6 +103,10 @@ class Settings:
     @property
     def datammo_configured(self) -> bool:
         return bool(self.datammo_enabled and self.datammo_api_token)
+
+    @property
+    def canboso_configured(self) -> bool:
+        return bool(self.canboso_enabled and self.canboso_api_key)
 
     @classmethod
     def load(cls) -> "Settings":
@@ -142,8 +155,14 @@ class Settings:
             ).rstrip("/"),
             sepay_api_key=_first_env("SEPAY_API_KEY"),
             sepay_api_token=_first_env("SEPAY_API_TOKEN"),
-            sepay_reconcile_hours=max(1, min(24 * 30, _to_int(_first_env("SEPAY_RECONCILE_HOURS", default="72"), 72))),
-            sepay_reconcile_interval_seconds=max(300, min(86400, _to_int(_first_env("SEPAY_RECONCILE_INTERVAL_SECONDS", default="600"), 600))),
+            sepay_reconcile_hours=max(
+                1,
+                min(24 * 30, _to_int(_first_env("SEPAY_RECONCILE_HOURS", default="72"), 72)),
+            ),
+            sepay_reconcile_interval_seconds=max(
+                60,
+                min(24 * 60 * 60, _to_int(_first_env("SEPAY_RECONCILE_INTERVAL_SECONDS", default="600"), 600)),
+            ),
             topup_prefix=prefix,
             server_port=max(
                 1,
@@ -180,6 +199,22 @@ class Settings:
                     300,
                     _to_int(_first_env("DATAMMO_POLL_SECONDS", default="20"), 20),
                 ),
+            ),
+            canboso_api_key=_first_env("CANBOSO_API_KEY"),
+            canboso_base_url=_first_env(
+                "CANBOSO_BASE_URL", default="https://canboso.com"
+            ).rstrip("/"),
+            canboso_enabled=_to_bool(
+                _first_env("CANBOSO_ENABLED", default="true"), True
+            ),
+            canboso_purchase_enabled=_to_bool(
+                _first_env("CANBOSO_PURCHASE_ENABLED", default="false"), False
+            ),
+            canboso_allow_usd_wallet=_to_bool(
+                _first_env("CANBOSO_ALLOW_USD_WALLET", default="false"), False
+            ),
+            canboso_include_slot_products=_to_bool(
+                _first_env("CANBOSO_INCLUDE_SLOT_PRODUCTS", default="false"), False
             ),
         )
 

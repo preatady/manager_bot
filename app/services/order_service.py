@@ -11,6 +11,11 @@ from app.database import (
     refund_order,
     reserve_order_and_balance,
 )
+from app.services.canboso_service import (
+    CanBoSoAPIError,
+    CanBoSoUnknownResultError,
+    canboso_service,
+)
 from app.services.datammo_service import (
     DataMmoAPIError,
     DataMmoUnknownResultError,
@@ -39,6 +44,7 @@ def _public_error_text(value: Any) -> str:
     if not text:
         return "Không thể hoàn tất giao dịch."
     text = re.sub(r"(?i)\bDataMmo\b", "hệ thống", text)
+    text = re.sub(r"(?i)\bCanBoSo\b", "hệ thống", text)
     text = re.sub(r"(?i)\btaikhoan\.app\b", "hệ thống", text)
     text = re.sub(r"(?i)\bPartner API\b", "hệ thống", text)
     text = re.sub(r"(?i)\bprovider\b", "hệ thống", text)
@@ -91,7 +97,7 @@ def _delivery_candidates(value: Any) -> list[Any]:
     delivery_keys = {
         "items", "accounts", "products", "delivered", "delivery",
         "credentials", "codes", "content", "product_data", "productData",
-        "deliveredContent", "delivered_content",
+        "deliveredContent", "delivered_content", "deliveredAccounts",
     }
 
     def walk(node: Any, *, depth: int = 0) -> None:
@@ -129,8 +135,8 @@ def _format_item(item: Any, index: int) -> list[str]:
 
     preferred = [
         ("user", "Tài khoản"), ("username", "Tên đăng nhập"), ("email", "Email"),
-        ("password", "Mật khẩu"), ("pass", "Mật khẩu"), ("code", "Mã"),
-        ("key", "Key"), ("token", "Token"), ("link", "Link"),
+        ("password", "Mật khẩu"), ("pass", "Mật khẩu"), ("verifyEmail", "Email xác minh"),
+        ("code", "Mã"), ("key", "Key"), ("token", "Token"), ("link", "Link"),
         ("value", "Dữ liệu"), ("content", "Dữ liệu"),
     ]
     for key, label in preferred:
@@ -178,6 +184,75 @@ def format_delivery(data: dict[str, Any]) -> tuple[str, str]:
         "vui lòng kiểm tra lại trong mục Đơn hàng hoặc liên hệ hỗ trợ.",
     ])
     return "completed", "\n".join(lines)
+
+
+def evaluate_canboso_response(response: dict[str, Any]) -> dict[str, Any]:
+    """Chuẩn hóa PurchaseResponse của CanBoSo sang trạng thái nội bộ SmartOps."""
+    order_code = str(response.get("orderCode") or "")
+    order_type = str(response.get("orderType") or "").lower()
+    manual_status = str(response.get("manualSlotStatus") or "").lower()
+    auto_completed = response.get("autoCompleted")
+    invite_status = str(response.get("workspaceInviteStatus") or "").lower()
+    invite_error = str(response.get("inviteError") or "").strip()
+
+    # Catalog slot của CanBoSo là đơn manual: API chỉ xác nhận đã thanh toán/chờ seller.
+    # Không tự đánh dấu hoàn thành vì Swagger không có endpoint query order để reconcile.
+    if order_type == "manual_slot" or (manual_status and auto_completed is False):
+        provider_status = ":".join(part for part in (str(response.get("status") or "paid"), manual_status) if part)
+        text = (
+            "🕐 <b>ĐƠN ĐANG ĐƯỢC XỬ LÝ</b>\n\n"
+            "Đơn hàng đã được ghi nhận và thanh toán ở hệ thống nguồn. "
+            "Sản phẩm dạng slot đang chờ xử lý thủ công.\n\n"
+            "Bạn không cần mua lại. Khi có kết quả, quản trị viên sẽ cập nhật đơn hàng."
+        )
+        return {
+            "status": "processing",
+            "provider_status": provider_status or "PAID:WAITING_SELLER",
+            "source_order_code": order_code,
+            "delivery_text": text,
+            "error": None,
+        }
+
+    # ChatGPT Business Slot tự động: response thành công có trạng thái invite.
+    if response.get("workspaceInviteStatus") is not None:
+        if invite_error:
+            text = (
+                "🕐 <b>ĐƠN ĐANG ĐƯỢC KIỂM TRA</b>\n\n"
+                "Hệ thống nguồn đã ghi nhận giao dịch nhưng lời mời workspace cần được kiểm tra thêm. "
+                "Bạn không cần mua lại."
+            )
+            return {
+                "status": "processing",
+                "provider_status": f"INVITE:{invite_status or 'unknown'}",
+                "source_order_code": order_code,
+                "delivery_text": text,
+                "error": invite_error,
+            }
+
+        lines = ["✅ <b>THANH TOÁN THÀNH CÔNG</b>", ""]
+        email = response.get("customerEmail")
+        months = response.get("slotMonths")
+        if email:
+            lines.append(f"📧 Email: <code>{escape_html(email)}</code>")
+        if months:
+            lines.append(f"📆 Thời hạn: <b>{escape_html(months)} tháng</b>")
+        lines.append(f"📨 Trạng thái lời mời: <b>{escape_html(invite_status or 'đã gửi')}</b>")
+        return {
+            "status": "completed",
+            "provider_status": f"INVITE:{invite_status or 'sent'}",
+            "source_order_code": order_code,
+            "delivery_text": "\n".join(lines),
+            "error": None,
+        }
+
+    status, delivery_text = format_delivery(response)
+    return {
+        "status": status,
+        "provider_status": "COMPLETED",
+        "source_order_code": order_code,
+        "delivery_text": delivery_text,
+        "error": None,
+    }
 
 
 def _datammo_orders(response: dict[str, Any]) -> list[dict[str, Any]]:
@@ -293,6 +368,105 @@ async def purchase_for_user(
         raise OrderError(str(exc)) from exc
 
     order_id = int(order["id"])
+
+    if provider == "canboso":
+        try:
+            external_product_id = str(product.get("external_product_id") or "")
+            if not external_product_id:
+                raise CanBoSoAPIError("Sản phẩm chưa có mã CanBoSo hợp lệ.")
+
+            # Revalidate ngay trước khi mua. CanBoSo giới hạn products 10 req/phút,
+            # purchase 5 req/phút nên 1 lần kiểm tra/mua vẫn nằm trong quota.
+            remote = await canboso_service.find_product(external_product_id, force_refresh=True)
+            if not remote:
+                raise CanBoSoAPIError("Sản phẩm không còn tồn tại trên hệ thống nguồn.")
+
+            wallet_currency = str(remote.get("walletCurrency") or "VND").upper()
+            if wallet_currency == "USD" and not settings.canboso_allow_usd_wallet:
+                raise CanBoSoAPIError(
+                    "Key CanBoSo hiện dùng ví USD. Hệ thống đang khóa mua tự động để tránh sai tỷ giá."
+                )
+
+            remote_type = str(remote.get("slotProductType") or "account").lower()
+            is_slot = bool(remote.get("isSlotProduct")) or remote_type == "slot"
+            stats = remote.get("stats") if isinstance(remote.get("stats"), dict) else {}
+            try:
+                current_stock = int(float(stats.get("available") or 0))
+            except (TypeError, ValueError):
+                current_stock = 0
+            if not is_slot and current_stock < quantity:
+                raise CanBoSoAPIError(
+                    f"Kho hiện chỉ còn {current_stock} sản phẩm, không đủ số lượng yêu cầu."
+                )
+
+            current_source_price = canboso_service.source_price_vnd(remote)
+            if current_source_price <= 0:
+                raise CanBoSoAPIError("Không xác nhận được giá hiện tại của sản phẩm.")
+            if current_source_price > int(product["sale_price_vnd"]):
+                raise CanBoSoAPIError(
+                    "Giá nhập vừa thay đổi. Đơn đã dừng để tránh phát sinh sai lệch giá."
+                )
+
+            response = await canboso_service.purchase(
+                product_id=external_product_id,
+                quantity=1 if is_slot else quantity,
+                idempotency_key=idempotency_key,
+                customer_email=customer_email,
+                slot_months=slot_months,
+            )
+            evaluated = evaluate_canboso_response(response)
+            source_code = str(evaluated.get("source_order_code") or "")
+
+            complete_order(
+                order_id,
+                status=str(evaluated["status"]),
+                source_order_code=source_code or None,
+                provider_order_ids=_json_order_ids([source_code]) if source_code else None,
+                provider_status=str(evaluated["provider_status"]),
+                delivery_text=str(evaluated["delivery_text"] or ""),
+                error_text=str(evaluated.get("error") or "") or None,
+            )
+            return {
+                **order,
+                "status": evaluated["status"],
+                "delivery_text": evaluated["delivery_text"],
+                "source_response": response,
+            }
+
+        except CanBoSoUnknownResultError as exc:
+            # Purchase có Idempotency-Key và đã retry cùng key một lần nhưng vẫn mất
+            # response. Không refund mù vì nguồn có thể đã trừ tiền/giao hàng.
+            pending_text = (
+                "🕐 <b>ĐƠN ĐANG ĐƯỢC KIỂM TRA</b>\n\n"
+                "Kết nối bị gián đoạn sau khi gửi yêu cầu mua. Đơn được giữ ở trạng thái "
+                "xử lý để tránh mua trùng hoặc hoàn tiền nhầm.\n\n"
+                "Quản trị viên sẽ kiểm tra giao dịch nguồn."
+            )
+            complete_order(
+                order_id,
+                status="processing",
+                source_order_code=None,
+                provider_status="UNKNOWN_RESULT",
+                delivery_text=pending_text,
+                error_text=str(exc),
+            )
+            return {**order, "status": "processing", "delivery_text": pending_text}
+        except OrderError:
+            raise
+        except CanBoSoAPIError as exc:
+            refund_order(order_id, str(exc))
+            raise OrderError(
+                "Mua hàng thất bại. Hệ thống đã hoàn lại "
+                f"{format_vnd(total_vnd)} vào số dư của bạn. "
+                f"Lý do: {_public_error_text(exc)}"
+            ) from exc
+        except Exception as exc:
+            refund_order(order_id, str(exc))
+            raise OrderError(
+                "Mua hàng thất bại. Hệ thống đã hoàn lại "
+                f"{format_vnd(total_vnd)} vào số dư của bạn. "
+                f"Lý do: {_public_error_text(exc)}"
+            ) from exc
 
     if provider == "datammo":
         try:

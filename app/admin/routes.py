@@ -28,10 +28,12 @@ from app.admin.security import (
     verify_password,
 )
 from app.config import PROJECT_DIR, settings
-from app.database import approve_sepay_payment
+from app.database import approve_sepay_payment, mark_topup_paid
 from app.services.catalog_service import catalog_service
+from app.services.canboso_service import canboso_service
 from app.services.datammo_service import datammo_service
 from app.services.taikhoan_service import taikhoan_service
+from app.services.manager_bot_service import manager_bot_service
 from app.services.sepay_reconcile import reconcile_sepay_transactions, notify_topup_success
 from pricing import get_product_pricing
 
@@ -264,6 +266,149 @@ async def product_pause(request: Request, product_id: str, paused: str = Form("1
     catalog_service.clear_cache()
     repo.audit("product.pause" if value else "product.resume", "Đã tạm dừng sản phẩm" if value else "Đã mở bán lại sản phẩm", entity_type="product", entity_id=product_id, ip_address=client_ip(request))
     return _go("/admin/products", "Đã tạm dừng bán sản phẩm." if value else "Đã mở bán lại sản phẩm.")
+
+
+@router.get("/admin/catalog-display", response_class=HTMLResponse)
+async def catalog_display_manager(request: Request, category: str = "") -> HTMLResponse:
+    products_data: list[dict[str, Any]] = []
+    error = ""
+    try:
+        products_data = await catalog_service.get_products()
+    except Exception as exc:
+        error = str(exc)
+
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    category_meta: dict[str, dict[str, Any]] = {}
+    for item in products_data:
+        slug = str(item.get("category") or "other")
+        grouped.setdefault(slug, []).append(item)
+        category_meta.setdefault(slug, {
+            "slug": slug,
+            "name": str(item.get("category_name") or slug),
+            "icon": str(item.get("category_icon") or "📦"),
+        })
+
+    categories = []
+    for slug, items in grouped.items():
+        meta = category_meta[slug]
+        categories.append({**meta, "count": len(items)})
+    categories.sort(key=lambda row: (str(row["name"]).lower(), row["slug"]))
+
+    available_slugs = {row["slug"] for row in categories}
+    if not category or category not in available_slugs:
+        category = "chatgpt" if "chatgpt" in available_slugs else (categories[0]["slug"] if categories else "other")
+
+    category_products = list(grouped.get(category, []))
+    rules = repo.sync_catalog_display_products(category, category_products)
+    setting = repo.catalog_display_setting(category)
+    base_products = sorted(
+        category_products,
+        key=lambda item: (
+            int(rules.get(str(item.get("id")), {}).get("base_position") or 999999),
+            str(item.get("name") or "").lower(),
+        ),
+    )
+    manager_rows: list[dict[str, Any]] = []
+    for item in base_products:
+        rule = rules.get(str(item.get("id")), {})
+        manager_rows.append({
+            **item,
+            "is_visible": bool(int(rule.get("is_visible", 1))),
+            "base_position": int(rule.get("base_position") or 0),
+        })
+    preview_products = catalog_service._apply_category_display_rules(category, category_products)
+    selected_meta = category_meta.get(category, {"slug": category, "name": category, "icon": "📦"})
+
+    return templates.TemplateResponse(
+        request=request,
+        name="admin/catalog_display.html",
+        context=_base_context(
+            request,
+            active="catalog_display",
+            title="Hiển thị Bot",
+            categories=categories,
+            selected_category=selected_meta,
+            products=manager_rows,
+            preview_products=preview_products,
+            setting=setting,
+            catalog_error=error,
+        ),
+    )
+
+
+@router.post("/admin/catalog-display/save")
+async def catalog_display_save(
+    request: Request,
+    category: str = Form(...),
+    display_mode: str = Form("hybrid"),
+    page_size: int = Form(4),
+    max_visible: int = Form(0),
+    soldout_behavior: str = Form("push_bottom"),
+    product_order: str = Form("[]"),
+    visible_product: list[str] = Form(default=[]),
+):
+    try:
+        parsed = json.loads(product_order or "[]")
+        if not isinstance(parsed, list):
+            raise ValueError("product_order phải là danh sách")
+        ordered_ids = [str(value) for value in parsed]
+        repo.save_catalog_display_config(
+            category=category,
+            display_mode=display_mode,
+            page_size=page_size,
+            max_visible=max_visible,
+            soldout_behavior=soldout_behavior,
+            ordered_product_ids=ordered_ids,
+            visible_product_ids=set(visible_product),
+        )
+    except Exception as exc:
+        return RedirectResponse(
+            f"/admin/catalog-display?category={quote(category)}&error={quote('Không lưu được cấu hình: ' + str(exc))}",
+            status_code=303,
+        )
+    repo.audit(
+        "catalog.display.update",
+        f"Cập nhật hiển thị Telegram cho {category}: {display_mode}, {page_size}/trang",
+        entity_type="catalog_display",
+        entity_id=category,
+        metadata={
+            "display_mode": display_mode,
+            "page_size": page_size,
+            "max_visible": max_visible,
+            "soldout_behavior": soldout_behavior,
+            "visible_count": len(visible_product),
+        },
+        ip_address=client_ip(request),
+    )
+    return RedirectResponse(
+        f"/admin/catalog-display?category={quote(category)}&notice={quote('Đã lưu cách hiển thị trên Telegram.')}",
+        status_code=303,
+    )
+
+
+@router.post("/admin/catalog-display/reset")
+async def catalog_display_reset(request: Request, category: str = Form(...)):
+    try:
+        products_data = await catalog_service.get_products()
+        category_products = [item for item in products_data if str(item.get("category")) == category]
+        repo.sync_catalog_display_products(category, category_products)
+        repo.reset_catalog_display_order(category, category_products)
+    except Exception as exc:
+        return RedirectResponse(
+            f"/admin/catalog-display?category={quote(category)}&error={quote('Không reset được thứ tự: ' + str(exc))}",
+            status_code=303,
+        )
+    repo.audit(
+        "catalog.display.reset",
+        f"Khôi phục thứ tự mặc định cho {category}",
+        entity_type="catalog_display",
+        entity_id=category,
+        ip_address=client_ip(request),
+    )
+    return RedirectResponse(
+        f"/admin/catalog-display?category={quote(category)}&notice={quote('Đã khôi phục vị trí mặc định. Trạng thái ẩn/hiện được giữ nguyên.')}",
+        status_code=303,
+    )
 
 
 @router.post("/admin/profit-guard")
@@ -501,7 +646,7 @@ async def payments(request: Request, q: str = "", status: str = "", page: int = 
 
 @router.get("/admin/payments/approvals", response_class=HTMLResponse)
 async def payment_approvals(request: Request, q: str = "", page: int = 1) -> HTMLResponse:
-    data = repo.list_pending_topup_approvals(search=q, page=page)
+    data = repo.list_topup_approval_queue(search=q, page=page)
     return templates.TemplateResponse(
         request=request,
         name="admin/payment_approvals.html",
@@ -512,6 +657,7 @@ async def payment_approvals(request: Request, q: str = "", page: int = 1) -> HTM
             data=data,
             filters={"q": q},
             auto_approve_enabled=repo.sepay_auto_approve_enabled(),
+            sepay_sync_ready=bool(settings.sepay_api_token),
         ),
     )
 
@@ -567,8 +713,41 @@ async def payment_approval_submit(request: Request, transaction_id: str = Form(.
     )
 
 
+@router.post("/admin/payments/approvals/manual")
+async def payment_manual_approval_submit(
+    request: Request,
+    request_code: str = Form(...),
+    verified: int = Form(...),
+    note: str = Form(""),
+):
+    if int(verified) != 1:
+        return _go("/admin/payments/approvals", "Bạn phải xác nhận đã kiểm tra giao dịch ngân hàng trước khi duyệt thủ công.", error=True)
+    try:
+        result = mark_topup_paid(
+            request_code,
+            approval_source="manual_verified",
+            note=note or "Admin xác nhận đã kiểm tra giao dịch ngân hàng thủ công",
+        )
+    except ValueError as exc:
+        return _go("/admin/payments/approvals", str(exc), error=True)
+
+    await notify_topup_success(result)
+    repo.audit(
+        "payment.manual_approve",
+        f"Duyệt thủ công {_fmt_vnd(result['amount_vnd'])} cho user {result['telegram_id']}",
+        entity_type="payment",
+        entity_id=str(result.get("request_code") or request_code),
+        metadata={**result, "manual_verified": True, "note": note},
+        ip_address=client_ip(request),
+    )
+    return _go(
+        "/admin/payments/approvals",
+        f"Đã duyệt thủ công {_fmt_vnd(result['amount_vnd'])}. Số dư mới: {_fmt_vnd(result['new_balance'])}.",
+    )
+
+
 @router.post("/admin/payments/reconcile")
-async def payments_reconcile(request: Request):
+async def payments_reconcile(request: Request, return_to: str = Form("/admin/payments")):
     if not settings.sepay_api_token:
         return _go(
             "/admin/payments",
@@ -588,7 +767,8 @@ async def payments_reconcile(request: Request):
             entity_id="sepay",
             ip_address=client_ip(request),
         )
-        return _go("/admin/payments", f"Không đồng bộ được SePay: {exc}", error=True)
+        destination = return_to if return_to in {"/admin/payments", "/admin/payments/approvals"} else "/admin/payments"
+        return _go(destination, f"Không đồng bộ được SePay: {exc}", error=True)
 
     repo.audit(
         "payment.reconcile",
@@ -604,13 +784,113 @@ async def payments_reconcile(request: Request):
         f"đưa vào chờ duyệt {result['pending_approval']}, "
         f"đã có {result['duplicate']}, sai tiền {result['amount_mismatch']}."
     )
-    return _go("/admin/payments", notice)
+    destination = return_to if return_to in {"/admin/payments", "/admin/payments/approvals"} else "/admin/payments"
+    return _go(destination, notice)
 
 
 @router.get("/admin/marketing", response_class=HTMLResponse)
 async def marketing(request: Request) -> HTMLResponse:
     data=repo.marketing_overview()
     return templates.TemplateResponse(request=request,name="admin/marketing.html",context=_base_context(request,active="marketing",title="Marketing Automation",data=data))
+
+
+
+@router.get("/admin/connect-telegram", response_class=HTMLResponse)
+async def connect_telegram_page(request: Request) -> HTMLResponse:
+    config = repo.manager_bot_config(include_token=False)
+    runtime = manager_bot_service.status()
+    return templates.TemplateResponse(
+        request=request,
+        name="admin/connect_telegram.html",
+        context=_base_context(
+            request,
+            active="telegram_manager",
+            title="Connect Telegram",
+            config=config,
+            runtime=runtime,
+        ),
+    )
+
+
+@router.post("/admin/connect-telegram/save")
+async def connect_telegram_save(
+    request: Request,
+    bot_token: str = Form(""),
+    admin_telegram_id: int = Form(...),
+    enabled: str | None = Form(None),
+    alerts_enabled: str | None = Form(None),
+):
+    admin_id = int(admin_telegram_id or 0)
+    if admin_id <= 0:
+        return _go("/admin/connect-telegram", "Admin Telegram ID phải là số dương.", error=True)
+    current = repo.manager_bot_config(include_token=True)
+    token = str(bot_token or "").strip() or str(current.get("token") or "")
+    if not token:
+        return _go("/admin/connect-telegram", "Hãy nhập token của bot quản lý.", error=True)
+    try:
+        check = await manager_bot_service.test_connection(token, admin_id, send_test=False)
+    except Exception as exc:
+        return _go("/admin/connect-telegram", f"Không xác minh được bot: {exc}", error=True)
+    repo.save_manager_bot_config(
+        token=str(bot_token or "").strip() or None,
+        admin_id=admin_id,
+        enabled=enabled is not None,
+        alerts_enabled=alerts_enabled is not None,
+    )
+    repo.audit(
+        "manager_bot.config_update",
+        f"Cập nhật Telegram Manager @{check.get('username') or 'bot'}",
+        entity_type="setting",
+        entity_id="manager_bot",
+        metadata={
+            "admin_id": admin_id,
+            "enabled": enabled is not None,
+            "alerts_enabled": alerts_enabled is not None,
+            "token_changed": bool(str(bot_token or "").strip()),
+        },
+        ip_address=client_ip(request),
+    )
+    return _go(
+        "/admin/connect-telegram",
+        f"Đã lưu @{check.get('username') or 'Manager Bot'}. Worker sẽ tự kết nối trong vài giây.",
+    )
+
+
+@router.post("/admin/connect-telegram/test")
+async def connect_telegram_test(request: Request):
+    config = repo.manager_bot_config(include_token=True)
+    if not config.get("configured"):
+        return _go("/admin/connect-telegram", "Chưa cấu hình token và Admin Telegram ID.", error=True)
+    try:
+        check = await manager_bot_service.test_connection(
+            str(config.get("token") or ""),
+            int(config.get("admin_id") or 0),
+            send_test=True,
+        )
+    except Exception as exc:
+        return _go("/admin/connect-telegram", f"Test Telegram thất bại: {exc}", error=True)
+    return _go(
+        "/admin/connect-telegram",
+        f"Kết nối @{check.get('username') or 'Manager Bot'} thành công và đã gửi tin test tới admin.",
+    )
+
+
+@router.post("/admin/connect-telegram/toggle")
+async def connect_telegram_toggle(request: Request, enabled: int = Form(...)):
+    config = repo.manager_bot_config(include_token=False)
+    value = bool(int(enabled))
+    if value and not config.get("configured"):
+        return _go("/admin/connect-telegram", "Hãy lưu token và Admin Telegram ID trước khi bật.", error=True)
+    repo.set_manager_bot_enabled(value)
+    repo.audit(
+        "manager_bot.toggle",
+        "Bật Telegram Manager" if value else "Tắt Telegram Manager",
+        entity_type="setting",
+        entity_id="manager_bot",
+        metadata={"enabled": value},
+        ip_address=client_ip(request),
+    )
+    return _go("/admin/connect-telegram", "Đã bật Telegram Manager." if value else "Đã tắt Telegram Manager.")
 
 
 @router.get("/admin/system", response_class=HTMLResponse)
@@ -620,6 +900,7 @@ async def system(request: Request, live: int = 0) -> HTMLResponse:
         "telegram":{"ok":bool(settings.bot_token),"detail":"Đã cấu hình token" if settings.bot_token else "Thiếu token"},
         "taikhoan":{"ok":None,"detail":"Chưa chạy kiểm tra"},
         "datammo":{"ok":None,"detail":"Chưa chạy kiểm tra"},
+        "canboso":{"ok":None,"detail":"Chưa chạy kiểm tra"},
         "sepay":{"ok":bool(settings.sepay_api_key),"detail":"Webhook đã có API key" if settings.sepay_api_key else "Thiếu SEPAY_API_KEY"},
     }
     if live:
@@ -637,6 +918,11 @@ async def system(request: Request, live: int = 0) -> HTMLResponse:
                 profile=await datammo_service.get_profile(); checks["datammo"]={"ok":True,"detail":json.dumps(profile,ensure_ascii=False)[:180]}
             except Exception as exc: checks["datammo"]={"ok":False,"detail":str(exc)}
         else: checks["datammo"]={"ok":False,"detail":"Chưa cấu hình"}
+        if settings.canboso_configured:
+            try:
+                balance=await canboso_service.get_balance(); checks["canboso"]={"ok":True,"detail":json.dumps(balance,ensure_ascii=False)[:180]}
+            except Exception as exc: checks["canboso"]={"ok":False,"detail":str(exc)}
+        else: checks["canboso"]={"ok":False,"detail":"Chưa cấu hình"}
     audits=repo.list_audit_logs(60)
     return templates.TemplateResponse(
         request=request,

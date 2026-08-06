@@ -1,5 +1,5 @@
 {% extends "admin/base.html" %}
-{% block styles %}<link rel="stylesheet" href="/static/admin-payments-approval-v13-13.css?v=13.14">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/admin-payments-approval-v13-13.css?v=18.1.5">{% endblock %}
 {% block content %}
 <div class="payments-page-tabs" role="navigation" aria-label="Điều hướng nạp tiền">
   <a href="/admin/payments/approvals" class="active">Duyệt nạp</a>
@@ -9,54 +9,87 @@
   <div>
     <span class="approval-kicker">PAYMENT APPROVALS</span>
     <h2>Duyệt nạp</h2>
-    <p>{% if auto_approve_enabled %}Auto duyệt đang bật: giao dịch mới đúng mã và đúng số tiền sẽ được cộng ví ngay.{% else %}SePay đã xác nhận tiền vào. Kiểm tra user, mã nạp và số tiền trước khi cộng vào ví.{% endif %}</p>
+    <p>Hàng chờ giờ tách rõ <b>SePay đã xác nhận</b> và <b>request chưa nhận webhook</b>. Chỉ giao dịch đã xác nhận mới nên duyệt bình thường.</p>
   </div>
   <div class="approval-hero-side">
     <form method="post" action="/admin/payments/auto-approval" class="auto-approval-control {{ 'is-on' if auto_approve_enabled else 'is-off' }}">
       <input type="hidden" name="enabled" value="{{ 0 if auto_approve_enabled else 1 }}">
       <input type="hidden" name="return_to" value="/admin/payments/approvals">
-      <div class="auto-approval-copy">
-        <small>AUTO APPROVAL</small>
-        <strong>Auto duyệt nạp</strong>
-        <span>{{ 'Giao dịch hợp lệ mới được cộng ngay' if auto_approve_enabled else 'Giao dịch hợp lệ mới chờ admin duyệt' }}</span>
-      </div>
-      <button class="auto-approval-switch" type="submit" aria-pressed="{{ 'true' if auto_approve_enabled else 'false' }}" title="{{ 'Tắt auto duyệt nạp' if auto_approve_enabled else 'Bật auto duyệt nạp' }}">
-        <i></i><b>{{ 'ON' if auto_approve_enabled else 'OFF' }}</b>
-      </button>
+      <div class="auto-approval-copy"><small>AUTO APPROVAL</small><strong>Auto duyệt nạp</strong><span>{{ 'Giao dịch hợp lệ mới được cộng ngay' if auto_approve_enabled else 'Giao dịch hợp lệ mới chờ admin duyệt' }}</span></div>
+      <button class="auto-approval-switch" type="submit"><i></i><b>{{ 'ON' if auto_approve_enabled else 'OFF' }}</b></button>
     </form>
-    <div class="approval-summary">
-      <div><small>Đang chờ</small><strong>{{ data.total }}</strong><span>giao dịch</span></div>
-      <div><small>Tổng tiền</small><strong>{{ data.amount|vnd }}</strong><span>chưa cộng vào ví</span></div>
+    <div class="approval-summary approval-summary-v1815">
+      <div><small>SePay xác nhận</small><strong>{{ data.verified_count }}</strong><span>{{ data.verified_amount|vnd }}</span></div>
+      <div><small>Chưa nhận SePay</small><strong>{{ data.waiting_count }}</strong><span>request đang chờ</span></div>
     </div>
   </div>
 </section>
 
+<div class="approval-safety-note">
+  <div><span>✓</span><p><b>Duyệt chuẩn:</b> chỉ bấm khi có nhãn “SePay đã xác nhận”.</p></div>
+  <form method="post" action="/admin/payments/reconcile">
+    <input type="hidden" name="return_to" value="/admin/payments/approvals">
+    <button class="btn secondary" type="submit" {% if not sepay_sync_ready %}disabled title="Cần SEPAY_API_TOKEN"{% endif %}>↻ Đối soát SePay</button>
+  </form>
+</div>
+
 <section class="card approval-card">
   <form class="filters approval-filter" method="get">
-    <div class="search-input grow"><span>⌕</span><input name="q" value="{{ filters.q }}" placeholder="Tìm user, Telegram ID, mã nạp hoặc nội dung CK..."></div>
+    <div class="search-input grow"><span>⌕</span><input name="q" value="{{ filters.q }}" placeholder="Tìm user, Telegram ID hoặc mã nạp..."></div>
     <button class="btn primary">Tìm</button>
   </form>
 
   <div class="approval-list">
     {% for p in data["items"] %}
-    <article class="approval-row">
+    <article class="approval-row approval-row-v1815 {{ p.queue_state }}">
       <div class="approval-user">
         <span>{{ (p.full_name or '?')[:1]|upper }}</span>
         <div><a href="/admin/customers/{{ p.telegram_id }}">{{ p.full_name or p.telegram_id }}</a><small>@{{ p.username or '—' }} · {{ p.telegram_id }}</small></div>
       </div>
-      <div class="approval-money"><small>Số tiền nhận</small><strong>{{ p.amount_vnd|vnd }}</strong><span>Dự kiến: {{ p.expected_amount|vnd }}</span></div>
-      <div class="approval-code"><small>Mã nạp</small><strong>{{ p.request_code }}</strong><span title="{{ p.transfer_content }}">{{ p.transfer_content or '—' }}</span></div>
-      <div class="approval-balance"><small>Ví hiện tại</small><strong>{{ p.current_balance|vnd }}</strong><span>Sau duyệt: {{ (p.current_balance + p.amount_vnd)|vnd }}</span></div>
-      <div class="approval-time"><small>SePay ghi nhận</small><strong>{{ p.created_at|dt }}</strong><span class="status pending_approval">Chờ duyệt</span></div>
-      <form method="post" action="/admin/payments/approvals/approve" class="approval-action" data-confirm="Duyệt nạp {{ p.amount_vnd|vnd }} cho {{ p.full_name or p.telegram_id }}?">
-        <input type="hidden" name="transaction_id" value="{{ p.sepay_transaction_id }}">
-        <button class="btn primary" type="submit">Duyệt & cộng tiền</button>
-      </form>
+      <div class="approval-money"><small>Số tiền</small><strong>{{ (p.received_amount if p.received_amount is not none else p.expected_amount)|vnd }}</strong><span>Yêu cầu: {{ p.expected_amount|vnd }}</span></div>
+      <div class="approval-code"><small>Mã nạp</small><strong>{{ p.request_code }}</strong><span>{{ p.transfer_content or 'Chưa có nội dung giao dịch SePay' }}</span></div>
+      <div class="approval-balance"><small>Ví hiện tại</small><strong>{{ p.current_balance|vnd }}</strong><span>Sau duyệt: {{ (p.current_balance + p.expected_amount)|vnd }}</span></div>
+      <div class="approval-time">
+        {% if p.queue_state == 'verified' %}
+          <small>SePay ghi nhận</small><strong>{{ p.sepay_created_at|dt }}</strong><span class="status pending_approval">✓ SePay đã xác nhận</span>
+        {% elif p.queue_state == 'orphaned' %}
+          <small>Trạng thái</small><strong>{{ p.updated_at|dt }}</strong><span class="status warning">⚠ Cần khôi phục</span>
+        {% else %}
+          <small>Request tạo</small><strong>{{ p.request_created_at|dt }}</strong><span class="status warning">Chưa nhận SePay</span>
+        {% endif %}
+      </div>
+      <div class="approval-action approval-action-v1815">
+        {% if p.queue_state == 'verified' and p.sepay_transaction_id %}
+        <form method="post" action="/admin/payments/approvals/approve" data-confirm="Duyệt nạp {{ p.received_amount|vnd }} cho {{ p.full_name or p.telegram_id }}?">
+          <input type="hidden" name="transaction_id" value="{{ p.sepay_transaction_id }}">
+          <button class="btn primary" type="submit">Duyệt & cộng tiền</button>
+        </form>
+        {% else %}
+        <details class="manual-approval-details">
+          <summary>Duyệt thủ công</summary>
+          <form method="post" action="/admin/payments/approvals/manual" data-confirm="Chỉ tiếp tục nếu bạn đã nhìn thấy tiền vào ngân hàng. Duyệt {{ p.expected_amount|vnd }} cho {{ p.full_name or p.telegram_id }}?">
+            <input type="hidden" name="request_code" value="{{ p.request_code }}">
+            <input type="hidden" name="verified" value="1">
+            <input type="text" name="note" placeholder="Ghi chú (không bắt buộc)">
+            <button class="btn danger-subtle" type="submit">Tôi đã kiểm tra ngân hàng</button>
+          </form>
+        </details>
+        {% endif %}
+      </div>
     </article>
     {% else %}
-    <div class="approval-empty"><span>✓</span><h3>Không có giao dịch chờ duyệt</h3><p>Các giao dịch SePay mới khớp mã và số tiền sẽ xuất hiện tại đây.</p></div>
+    <div class="approval-empty"><span>✓</span><h3>Không có yêu cầu cần xử lý</h3><p>Request mới và giao dịch SePay chờ duyệt sẽ xuất hiện tại đây.</p></div>
     {% endfor %}
   </div>
   {% include "admin/pagination.html" %}
 </section>
+
+{% if data.recent_approvals %}
+<section class="card approval-history-card">
+  <div class="card-head"><div><h3>Lịch sử duyệt gần đây</h3><p>Ghi lại cả duyệt SePay, auto duyệt và duyệt thủ công.</p></div></div>
+  <div class="table-wrap"><table><thead><tr><th>Mã nạp</th><th>Khách</th><th>Số tiền</th><th>Loại duyệt</th><th>Thời gian</th></tr></thead><tbody>
+    {% for a in data.recent_approvals %}<tr><td class="mono">{{ a.request_code }}</td><td>{{ a.full_name or a.telegram_id }}<small>@{{ a.username or '—' }}</small></td><td class="money sale">{{ a.amount_vnd|vnd }}</td><td><span class="status completed">{{ a.approval_type }}</span></td><td>{{ a.created_at|dt }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
 {% endblock %}

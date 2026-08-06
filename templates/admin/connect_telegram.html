@@ -1,0 +1,120 @@
+{% extends "admin/base.html" %}
+{% block body_class %}telegram-manager-page{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/admin-connect-telegram-v15.css?v=15.0">{% endblock %}
+{% block content %}
+<section class="tm-page">
+  <div class="tm-hero">
+    <div>
+      <span class="tm-kicker">REMOTE OPERATIONS</span>
+      <h2>Connect Telegram</h2>
+      <p>Kết nối một bot Telegram riêng để điều hành SmartOps từ điện thoại. Bot quản lý tách hoàn toàn khỏi bot bán hàng và chỉ chấp nhận đúng Admin Telegram ID.</p>
+    </div>
+    <div class="tm-runtime {{ 'is-online' if runtime.connected else 'is-offline' }}">
+      <i></i>
+      <div>
+        <small>MANAGER BOT</small>
+        <strong>{% if runtime.connected %}@{{ runtime.bot_username or 'connected' }}{% elif config.enabled %}Đang kết nối{% else %}Đang tắt{% endif %}</strong>
+        <span>{% if runtime.connected %}Polling riêng · Admin lock active{% elif runtime.last_error %}{{ runtime.last_error }}{% else %}Worker chạy cùng SmartOps Server{% endif %}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="tm-layout">
+    <main class="tm-main">
+      <section class="tm-card tm-connect-card">
+        <div class="tm-card-head">
+          <div><span>01</span><div><h3>Kết nối bot quản lý</h3><p>Token được lưu phía server và không bao giờ render lại đầy đủ trên trình duyệt.</p></div></div>
+          <span class="tm-badge {{ 'success' if config.configured else 'neutral' }}">{{ 'Đã cấu hình' if config.configured else 'Chưa cấu hình' }}</span>
+        </div>
+        <form method="post" action="/admin/connect-telegram/save" class="tm-form">
+          <label class="tm-field full">
+            <span>Bot Token <em>Bot quản lý mới từ @BotFather</em></span>
+            <div class="tm-token-wrap">
+              <input type="password" name="bot_token" autocomplete="new-password" placeholder="{{ 'Để trống để giữ token hiện tại · ' ~ config.token_masked if config.token_masked else '123456789:AA...' }}">
+              <button type="button" class="tm-reveal" data-token-reveal aria-label="Hiện/ẩn token">Hiện</button>
+            </div>
+            <small>Không dùng token của bot bán hàng. Nên tạo một bot riêng chỉ cho SmartOps Manager.</small>
+          </label>
+          <label class="tm-field">
+            <span>Admin Telegram ID <em>chỉ ID này có quyền</em></span>
+            <input type="number" name="admin_telegram_id" min="1" step="1" value="{{ config.admin_id if config.admin_id else '' }}" placeholder="Ví dụ: 123456789" required>
+            <small>Tin nhắn và callback từ mọi Telegram ID khác sẽ bị bỏ qua.</small>
+          </label>
+          <div class="tm-switch-stack">
+            <label class="tm-switch-row">
+              <input type="checkbox" name="enabled" {{ 'checked' if config.enabled else '' }}>
+              <span class="tm-switch"><i></i></span>
+              <div><b>Bật Telegram Manager</b><small>Server tự long-poll bot quản lý; không cần chạy thêm file BAT.</small></div>
+            </label>
+            <label class="tm-switch-row">
+              <input type="checkbox" name="alerts_enabled" {{ 'checked' if config.alerts_enabled else '' }}>
+              <span class="tm-switch"><i></i></span>
+              <div><b>Cảnh báo vận hành tự động</b><small>Báo khi số đơn lỗi, giao dịch cần xử lý hoặc sản phẩm lỗ tăng.</small></div>
+            </label>
+          </div>
+          <div class="tm-form-actions">
+            <button class="btn primary" type="submit">Lưu & kết nối</button>
+          </div>
+        </form>
+        {% if config.configured %}
+        <div class="tm-secondary-actions">
+          <form method="post" action="/admin/connect-telegram/test"><button class="btn ghost" type="submit">Gửi tin test tới admin</button></form>
+          <form method="post" action="/admin/connect-telegram/toggle"><input type="hidden" name="enabled" value="{{ 0 if config.enabled else 1 }}"><button class="btn {{ 'danger' if config.enabled else 'ghost' }}" type="submit">{{ 'Tắt Manager Bot' if config.enabled else 'Bật Manager Bot' }}</button></form>
+        </div>
+        {% endif %}
+      </section>
+
+      <section class="tm-card">
+        <div class="tm-card-head">
+          <div><span>02</span><div><h3>Command Center</h3><p>Các lệnh được thiết kế theo tác vụ vận hành, có preview/xác nhận trước hành động nhạy cảm.</p></div></div>
+        </div>
+        <div class="tm-command-grid">
+          <article><div class="tm-command-icon green">✓</div><div><b>Duyệt nạp</b><code>/duyet</code><p>Hiện hàng chờ SePay và nút duyệt trực tiếp trong Telegram.</p></div></article>
+          <article><div class="tm-command-icon red">!</div><div><b>Lỗi & cảnh báo</b><code>/loi</code><p>Đơn lỗi, giao dịch cần xử lý, sản phẩm lỗ và pending operations.</p></div></article>
+          <article><div class="tm-command-icon blue">₫</div><div><b>Tìm & set giá</b><code>/sanpham chatgpt</code><p>Tìm sản phẩm, xem vốn/bán/lãi/kho rồi chọn Set giá ngay.</p></div></article>
+          <article><div class="tm-command-icon amber">↗</div><div><b>Set giá nhanh</b><code>/setgia ID 85000</code><p>Đặt giá manual; Profit Guard vẫn được kiểm tra trước khi lưu.</p></div></article>
+          <article><div class="tm-command-icon violet">◉</div><div><b>Quảng cáo</b><code>/quangcao Nội dung...</code><p>Hiện preview + số người nhận và bắt buộc xác nhận trước broadcast.</p></div></article>
+          <article><div class="tm-command-icon neutral">⚡</div><div><b>Automation</b><code>/autonap on</code><p>Bật/tắt auto duyệt nạp và <code>/alert on|off</code> cho cảnh báo.</p></div></article>
+        </div>
+      </section>
+    </main>
+
+    <aside class="tm-side">
+      <section class="tm-card tm-security-card">
+        <span class="tm-kicker">ACCESS CONTROL</span>
+        <h3>Admin-only by design</h3>
+        <div class="tm-security-list">
+          <div><i>1</i><span><b>Bot riêng</b><small>Token Manager tách khỏi bot khách hàng.</small></span></div>
+          <div><i>2</i><span><b>ID whitelist</b><small>Chỉ Telegram ID {{ config.admin_id or 'đã cấu hình' }} được xử lý.</small></span></div>
+          <div><i>3</i><span><b>Private chat only</b><small>Group/channel không có quyền điều khiển.</small></span></div>
+          <div><i>4</i><span><b>Audit log</b><small>Duyệt nạp, set giá, broadcast đều được ghi log.</small></span></div>
+        </div>
+      </section>
+      <section class="tm-card tm-flow-card">
+        <span class="tm-kicker">QUICK FLOW</span>
+        <h3>Quy trình sau khi kết nối</h3>
+        <ol>
+          <li><span>01</span><p>Tạo bot mới trong <b>@BotFather</b> và copy token.</p></li>
+          <li><span>02</span><p>Lấy Telegram User ID của admin và lưu tại đây.</p></li>
+          <li><span>03</span><p>Mở bot mới trên Telegram, bấm <b>Start</b>.</p></li>
+          <li><span>04</span><p>Bấm <b>Gửi tin test</b>, sau đó gửi <code>/menu</code>.</p></li>
+        </ol>
+      </section>
+    </aside>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const btn = document.querySelector('[data-token-reveal]');
+  const input = btn?.closest('.tm-token-wrap')?.querySelector('input');
+  btn?.addEventListener('click', () => {
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.textContent = show ? 'Ẩn' : 'Hiện';
+  });
+})();
+</script>
+{% endblock %}

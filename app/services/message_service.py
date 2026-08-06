@@ -411,14 +411,22 @@ async def send_screen_text(
     replace_existing: bool = True,
     **kwargs: Any,
 ) -> Message | None:
-    """Gửi màn hình thao tác mới."""
+    """Gửi ACTIVE screen mới theo kiểu atomic UI swap.
+
+    Màn hình cũ chỉ bị xóa SAU KHI Telegram đã gửi màn hình mới thành công.
+    Nhờ vậy /nap hoặc các menu khác không thể rơi vào trạng thái màn hình trắng
+    nếu Telegram/network/template gặp lỗi giữa chừng.
+    """
 
     chat = update.effective_chat
     if not chat:
         return None
 
-    if replace_existing:
-        await delete_active_screen(update, context)
+    old_message_id = (
+        _get_message_id(context, _ACTIVE_MESSAGE_ID)
+        if replace_existing
+        else None
+    )
 
     message = await context.bot.send_message(
         chat_id=chat.id,
@@ -427,6 +435,10 @@ async def send_screen_text(
     )
 
     _remember_message(context, _ACTIVE_MESSAGE_ID, message)
+
+    if old_message_id and old_message_id != message.message_id:
+        await _safe_delete(context, chat.id, old_message_id)
+
     return message
 
 
@@ -436,13 +448,17 @@ async def send_screen_photo(
     photo: str,
     **kwargs: Any,
 ) -> Message | None:
-    """Gửi QR/ảnh như một ACTIVE screen, không xóa các tin khác."""
+    """Gửi QR/ảnh theo kiểu atomic UI swap.
+
+    Đặc biệt quan trọng cho /nap: VietQR hoặc Telegram lỗi tải ảnh sẽ không làm
+    ACTIVE screen cũ biến mất trước khi fallback text được gửi.
+    """
 
     chat = update.effective_chat
     if not chat:
         return None
 
-    await delete_active_screen(update, context)
+    old_message_id = _get_message_id(context, _ACTIVE_MESSAGE_ID)
 
     message = await context.bot.send_photo(
         chat_id=chat.id,
@@ -451,6 +467,10 @@ async def send_screen_photo(
     )
 
     _remember_message(context, _ACTIVE_MESSAGE_ID, message)
+
+    if old_message_id and old_message_id != message.message_id:
+        await _safe_delete(context, chat.id, old_message_id)
+
     return message
 
 

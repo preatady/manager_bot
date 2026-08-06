@@ -35,6 +35,28 @@
     {% endif %}
   </div>
 </div>
+{% if waiting_for_sepay.total %}
+<section class="sepay-diagnostic-card">
+  <div class="sepay-diagnostic-head">
+    <div>
+      <span class="sepay-diagnostic-kicker">CHƯA NHẬN ĐƯỢC SEPAY</span>
+      <h3>{{ waiting_for_sepay.total }} yêu cầu nạp chưa có giao dịch SePay</h3>
+      <p>Bot đã tạo mã nạp nhưng SmartOps chưa nhận được transaction tương ứng. Đây chỉ là yêu cầu nạp, <b>không khẳng định khách đã chuyển tiền</b>.</p>
+    </div>
+    <strong>{{ waiting_for_sepay.amount|vnd }}</strong>
+  </div>
+  <div class="sepay-diagnostic-list">
+    {% for r in waiting_for_sepay["items"] %}
+    <div><span><b>{{ r.request_code }}</b><small>{{ r.full_name or r.telegram_id }} · {{ r.created_at|dt }}</small></span><strong>{{ r.amount_vnd|vnd }}</strong></div>
+    {% endfor %}
+  </div>
+  <div class="sepay-diagnostic-foot">
+    <span>① So URL webhook SePay với URL ngrok đang in trong run_BOT.</span>
+    <span>② Thêm SEPAY_API_TOKEN để đối soát được giao dịch bị lỡ webhook.</span>
+  </div>
+</section>
+{% endif %}
+
 <div class="payment-stats">{% for s in data.stats %}<a href="/admin/payments?status={{ s.status }}" class="{{ 'attention' if s.status in ['pending_approval','unmatched','amount_mismatch','request_already_paid','request_pending_approval'] else '' }}"><small>{{ s.status|status_label }}</small><strong>{{ s.count }}</strong><em>{{ s.amount|vnd }}</em></a>{% endfor %}</div>
 <section class="card table-card">
   <form class="filters" method="get">

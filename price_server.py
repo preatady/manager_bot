@@ -42,6 +42,7 @@ from app.database import (
 from app.i18n import t
 from app.services.content_service import CONTENT_LABELS, AVAILABLE_VARIABLES, default_content
 from app.services.catalog_service import catalog_service
+from app.services.manager_bot_service import manager_bot_service
 from app.services.sepay_reconcile import reconcile_sepay_transactions, notify_topup_success
 from app.utils import product_token
 from app.admin import repository as admin_repo
@@ -58,6 +59,7 @@ from pricing import (
     get_effective_price,
     get_manual_price,
     get_product_pricing,
+    get_product_pricing_many,
     get_smart_rules,
     get_usd_to_vnd_rate,
     initialize_database,
@@ -103,8 +105,19 @@ async def smartops_admin_guard(request: Request, call_next):
     request.state.admin_session = session
     return await call_next(request)
 
-CATALOG_CACHE_TTL_SECONDS = 120
+CATALOG_CACHE_TTL_SECONDS = 180
 catalog_cache: dict[str, Any] = {"products": [], "expires_at": 0.0}
+
+
+@app.middleware("http")
+async def smartops_server_timing(request: Request, call_next):
+    started = time.perf_counter()
+    response = await call_next(request)
+    elapsed_ms = (time.perf_counter() - started) * 1000.0
+    if request.url.path.startswith("/admin"):
+        response.headers["Server-Timing"] = f"app;dur={elapsed_ms:.1f}"
+        response.headers["X-SmartOps-Time-Ms"] = f"{elapsed_ms:.1f}"
+    return response
 
 MODE_LABELS = {
     "smart_auto": "Smart Auto",
@@ -267,21 +280,32 @@ def _guess_logo_text(product_name: str) -> str:
     return brand_map.get(brand, "MM")
 
 
-def build_product_row(product: dict[str, Any], featured_ids: set[str]) -> dict[str, Any]:
+def build_product_row(
+    product: dict[str, Any],
+    featured_ids: set[str],
+    *,
+    pricing_record: dict[str, Any] | None = None,
+    usd_rate: int | None = None,
+) -> dict[str, Any]:
     product_id = str(product.get("_id", ""))
     product_name = str(product.get("product_name", "Sản phẩm"))
     source_price_vnd_direct = int(product.get("source_price_vnd") or product.get("price") or product.get("base_price") or 0)
-    rate = max(1, get_usd_to_vnd_rate())
+    rate = max(1, int(usd_rate or get_usd_to_vnd_rate()))
     source_price_usd = source_price_vnd_direct / rate if source_price_vnd_direct > 0 else float(product.get("source_price_usd") or 0)
 
-    save_product_snapshot(product_id=product_id, product_name=product_name, source_price_usd=source_price_usd)
-    pricing = get_product_pricing(product_id)
+    # Fast path for Pricing table/export: CatalogService already persisted the
+    # snapshot while refreshing the catalog. Reuse one bulk-loaded DB row per
+    # product instead of reopening SQLite 4-6 times for every table row.
+    pricing = pricing_record
+    if pricing is None:
+        save_product_snapshot(product_id=product_id, product_name=product_name, source_price_usd=source_price_usd)
+        pricing = get_product_pricing(product_id)
     if pricing is None:
         raise RuntimeError(f"Không đọc được giá của {product_name}.")
 
-    source_price_vnd = int(pricing.get("source_price_vnd") or 0)
+    source_price_vnd = int(pricing.get("source_price_vnd") or source_price_vnd_direct or 0)
     calculated_price_vnd = int(pricing.get("calculated_price_vnd") or 0)
-    effective_price_vnd = int(get_effective_price(product_id, calculated_price_vnd))
+    effective_price_vnd = int(pricing.get("effective_price_vnd") or calculated_price_vnd or 0)
     pricing_mode = str(pricing.get("pricing_mode") or "smart_auto")
     manual_price_vnd = pricing.get("manual_price_vnd")
     fixed_profit_vnd = pricing.get("fixed_profit_vnd")
@@ -312,7 +336,7 @@ def build_product_row(product: dict[str, Any], featured_ids: set[str]) -> dict[s
         "source_usd": round(source_price_usd, 3),
         "source_vnd": source_price_vnd,
         "calculated_vnd": calculated_price_vnd,
-        "manual_vnd": get_manual_price(product_id),
+        "manual_vnd": int(manual_price_vnd) if manual_price_vnd is not None and pricing_mode == "manual" else None,
         "effective_vnd": effective_price_vnd,
         "available": available,
         "pricing_mode": pricing_mode,
@@ -329,7 +353,6 @@ def build_product_row(product: dict[str, Any], featured_ids: set[str]) -> dict[s
         "requires_email": bool(product.get("requiresCustomerEmail", False)),
         "featured": product_id in featured_ids,
     }
-
 
 def summarize_dashboard(rows: list[dict[str, Any]]) -> dict[str, Any]:
     total = len(rows)
@@ -686,6 +709,25 @@ async def _auto_broadcast_worker() -> None:
         await asyncio.sleep(60)
 
 
+async def _catalog_refresh_worker() -> None:
+    # Warm the provider catalog once in the background so the first visit to
+    # Pricing/Products normally reads RAM instead of waiting on provider APIs.
+    await asyncio.sleep(0.8)
+    while True:
+        try:
+            await load_catalog(force=True)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # Keep serving the previous in-memory snapshot if a provider has a
+            # temporary network issue; normal page routes can still retry.
+            pass
+        await asyncio.sleep(90)
+
+
+_catalog_refresh_task: asyncio.Task | None = None
+
+
 _auto_worker_task: asyncio.Task | None = None
 
 
@@ -714,7 +756,10 @@ _sepay_reconcile_task: asyncio.Task | None = None
 
 @app.on_event("startup")
 async def _start_auto_broadcast_worker() -> None:
-    global _auto_worker_task, _sepay_reconcile_task
+    global _auto_worker_task, _sepay_reconcile_task, _catalog_refresh_task
+    await manager_bot_service.start()
+    if _catalog_refresh_task is None or _catalog_refresh_task.done():
+        _catalog_refresh_task = asyncio.create_task(_catalog_refresh_worker(), name="smartops-catalog-refresh")
     if _auto_worker_task is None or _auto_worker_task.done():
         _auto_worker_task = asyncio.create_task(_auto_broadcast_worker())
     if settings.sepay_api_token and (_sepay_reconcile_task is None or _sepay_reconcile_task.done()):
@@ -723,8 +768,9 @@ async def _start_auto_broadcast_worker() -> None:
 
 @app.on_event("shutdown")
 async def _stop_auto_broadcast_worker() -> None:
-    global _auto_worker_task, _sepay_reconcile_task
-    for task in (_auto_worker_task, _sepay_reconcile_task):
+    global _auto_worker_task, _sepay_reconcile_task, _catalog_refresh_task
+    await manager_bot_service.stop()
+    for task in (_auto_worker_task, _sepay_reconcile_task, _catalog_refresh_task):
         if task and not task.done():
             task.cancel()
             try:
@@ -733,6 +779,7 @@ async def _stop_auto_broadcast_worker() -> None:
                 pass
     _auto_worker_task = None
     _sepay_reconcile_task = None
+    _catalog_refresh_task = None
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -747,14 +794,24 @@ async def dashboard(request: Request) -> HTMLResponse:
     try:
         products = await load_catalog()
         featured_ids = hot_product_id_set()
-        rows = [build_product_row(product, featured_ids) for product in products if product.get("_id")]
+        product_ids = [str(product.get("_id")) for product in products if product.get("_id")]
+        pricing_map = get_product_pricing_many(product_ids)
+        usd_rate = get_usd_to_vnd_rate()
+        rows = [
+            build_product_row(
+                product,
+                featured_ids,
+                pricing_record=pricing_map.get(str(product.get("_id"))),
+                usd_rate=usd_rate,
+            )
+            for product in products if product.get("_id")
+        ]
     except Exception as exc:
         rows = []
         error = f"Không thể dựng bảng giá: {exc}"
 
     rows.sort(key=lambda item: item["name"].lower())
     stats = summarize_dashboard(rows)
-    session = session_from_request(request) or {}
 
     return templates.TemplateResponse(
         request=request,
@@ -770,9 +827,6 @@ async def dashboard(request: Request) -> HTMLResponse:
             "recent_broadcasts": recent_broadcasts(),
             "provider_status": catalog_service.provider_status,
             "active": "pricing",
-            "page_title": "Pricing Studio",
-            "csrf_token": session.get("csrf", ""),
-            "now_text": datetime.now().strftime("%H:%M · %d/%m/%Y"),
         },
     )
 
@@ -1041,7 +1095,18 @@ async def export_excel() -> StreamingResponse:
     try:
         products = await load_catalog()
         featured_ids = hot_product_id_set()
-        rows = [build_product_row(product, featured_ids) for product in products if product.get("_id")]
+        product_ids = [str(product.get("_id")) for product in products if product.get("_id")]
+        pricing_map = get_product_pricing_many(product_ids)
+        usd_rate = get_usd_to_vnd_rate()
+        rows = [
+            build_product_row(
+                product,
+                featured_ids,
+                pricing_record=pricing_map.get(str(product.get("_id"))),
+                usd_rate=usd_rate,
+            )
+            for product in products if product.get("_id")
+        ]
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Không thể xuất dữ liệu: {exc}") from exc
 

@@ -24,6 +24,11 @@ if not exist ".env" (
     exit /b 1
 )
 
+echo.
+echo [CHECK] Project dang chay: %CD%
+"%PYTHON%" -c "from pathlib import Path; from app.config import settings; p=Path('templates/prices.html'); t=p.read_text(encoding='utf-8') if p.exists() else ''; print('[CHECK] CanBoSo code :', 'OK' if Path('app/services/canboso_service.py').exists() else 'MISSING'); print('[CHECK] CanBoSo filter:', 'OK' if 'value=\"canboso\"' in t else 'MISSING'); print('[CHECK] CanBoSo key   :', 'CONFIGURED' if settings.canboso_configured else 'NOT CONFIGURED')"
+echo.
+
 where ngrok >nul 2>&1
 if errorlevel 1 (
     echo [LOI] Khong tim thay ngrok trong PATH.
@@ -78,6 +83,10 @@ echo.
 if defined PUBLIC_URL (
     echo  [OK] Ngrok      : !PUBLIC_URL!
     echo  [OK] SePay Hook : !PUBLIC_URL!%WEBHOOK_PATH%
+    >"%TEMP%\taphoa_mmo_current_webhook.txt" echo !PUBLIC_URL!%WEBHOOK_PATH%
+    for /f "usebackq delims=" %%R in (`"%PYTHON%" -c "from app.config import settings; print('READY' if settings.sepay_api_token else 'MISSING')"`) do set "SEPAY_RECONCILE=%%R"
+    if "!SEPAY_RECONCILE!"=="MISSING" echo  [WARN] SEPAY_API_TOKEN chua co: giao dich bi lo webhook se khong tu doi soat.
+    echo  [NOTE] URL ngrok dong co the doi moi lan chay. SePay phai tro dung URL hook hien tai.
 ) else (
     echo  [WARN] Chua lay duoc URL ngrok. Xem: %NGROK_LOG%
 )

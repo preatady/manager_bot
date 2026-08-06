@@ -1,4 +1,5 @@
 import math
+import time
 import os
 import sqlite3
 from pathlib import Path
@@ -242,7 +243,23 @@ def round_up(
     )
 
 
+_PRICING_CACHE_TTL_SECONDS = 5.0
+_usd_rate_cache: tuple[int, float] | None = None
+_smart_rules_cache: tuple[list[dict[str, Any]], float] | None = None
+
+
+def invalidate_pricing_caches() -> None:
+    global _usd_rate_cache, _smart_rules_cache
+    _usd_rate_cache = None
+    _smart_rules_cache = None
+
+
 def get_usd_to_vnd_rate() -> int:
+    global _usd_rate_cache
+    now = time.monotonic()
+    if _usd_rate_cache and now < _usd_rate_cache[1]:
+        return int(_usd_rate_cache[0])
+
     with get_connection() as connection:
         row = connection.execute(
             """
@@ -252,14 +269,14 @@ def get_usd_to_vnd_rate() -> int:
             """
         ).fetchone()
 
-    if row is None:
-        return DEFAULT_USD_TO_VND_RATE
-
-    try:
-        return int(row["setting_value"])
-    except (TypeError, ValueError):
-        return DEFAULT_USD_TO_VND_RATE
-
+    value = DEFAULT_USD_TO_VND_RATE
+    if row is not None:
+        try:
+            value = int(row["setting_value"])
+        except (TypeError, ValueError):
+            value = DEFAULT_USD_TO_VND_RATE
+    _usd_rate_cache = (int(value), now + _PRICING_CACHE_TTL_SECONDS)
+    return int(value)
 
 def set_usd_to_vnd_rate(rate: int) -> None:
     if rate <= 0:
@@ -284,6 +301,7 @@ def set_usd_to_vnd_rate(rate: int) -> None:
             """,
             (str(rate),),
         )
+    invalidate_pricing_caches()
 
 
 def convert_usd_to_vnd(
@@ -297,6 +315,12 @@ def convert_usd_to_vnd(
 
 
 def get_smart_rules() -> list[dict[str, Any]]:
+    global _smart_rules_cache
+    now = time.monotonic()
+    if _smart_rules_cache and now < _smart_rules_cache[1]:
+        # Return shallow copies so callers cannot mutate the cached rows.
+        return [dict(row) for row in _smart_rules_cache[0]]
+
     with get_connection() as connection:
         rows = connection.execute(
             """
@@ -307,8 +331,9 @@ def get_smart_rules() -> list[dict[str, Any]]:
             """
         ).fetchall()
 
-    return [dict(row) for row in rows]
-
+    result = [dict(row) for row in rows]
+    _smart_rules_cache = (result, now + _PRICING_CACHE_TTL_SECONDS)
+    return [dict(row) for row in result]
 
 def calculate_smart_price(
     source_price_vnd: int,
@@ -418,7 +443,7 @@ def save_product_snapshot(
     product_name: str,
     source_price_usd: float,
     calculated_price_vnd: int | None = None,
-) -> None:
+) -> int:
     source_price_vnd = convert_usd_to_vnd(
         source_price_usd
     )
@@ -489,6 +514,7 @@ def save_product_snapshot(
                 effective_price,
             ),
         )
+    return int(effective_price)
 
 
 def get_product_pricing(
@@ -508,6 +534,19 @@ def get_product_pricing(
         return None
 
     return dict(row)
+
+
+def get_product_pricing_many(product_ids: list[str] | tuple[str, ...] | set[str]) -> dict[str, dict[str, Any]]:
+    ids = [str(product_id) for product_id in product_ids if str(product_id)]
+    if not ids:
+        return {}
+    placeholders = ",".join("?" for _ in ids)
+    with get_connection() as connection:
+        rows = connection.execute(
+            f"SELECT * FROM product_prices WHERE product_id IN ({placeholders})",
+            tuple(ids),
+        ).fetchall()
+    return {str(row["product_id"]): dict(row) for row in rows}
 
 
 def set_product_pricing(

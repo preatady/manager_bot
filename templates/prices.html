@@ -2,9 +2,7 @@
 
 {% block body_class %}pricing-page{% endblock %}
 {% block styles %}
-<link rel="stylesheet" href="/static/pricing-production-v13-5.css?v=13.5">
-<link rel="stylesheet" href="/static/pricing-semantic-v13-8.css?v=13.8">
-<link rel="stylesheet" href="/static/pricing-sellor-v13-9.css?v=13.9">
+<link rel="stylesheet" href="/static/pricing-operations-v14.css?v=14.0">
 {% endblock %}
 
 {% block content %}
@@ -72,7 +70,12 @@
           <div class="brand-panel" id="brandPanel"><div class="brand-panel-search"><svg width="14" height="14"><use href="#i-search"/></svg><input id="brandOptionSearch" type="text" placeholder="Tìm hãng..."></div><div class="brand-option-list" id="brandOptionList"></div></div>
           <input type="hidden" id="brandFilter" value="all">
         </div>
-        <select id="sourceFilter" class="field-control"><option value="all">Tất cả nguồn</option><option value="taikhoan">taikhoan.app</option><option value="datammo">DataMmo</option></select>
+        <select id="sourceFilter" class="field-control">
+          <option value="all">Tất cả nguồn</option>
+          <option value="taikhoan">taikhoan.app</option>
+          <option value="canboso">CanBoSo</option>
+          <option value="datammo">DataMmo</option>
+        </select>
         <select id="stockFilter" class="field-control"><option value="all">Tất cả kho</option><option value="in">Còn hàng</option><option value="low">Sắp hết</option><option value="out">Hết hàng</option></select>
         <select id="modeFilter" class="field-control"><option value="all">Tất cả chế độ giá</option><option value="smart_auto">Smart Auto</option><option value="fixed_profit">Cộng giá trị</option><option value="percent">Cộng phần trăm</option><option value="manual">Giá cố định</option><option value="marketing_999">Marketing .999</option></select>
         <select id="sortFilter" class="field-control"><option value="newest">Mới nhất</option><option value="name">Tên A–Z</option><option value="cost_asc">Giá vốn tăng</option><option value="cost_desc">Giá vốn giảm</option><option value="price_asc">Giá bán tăng</option><option value="price_desc">Giá bán giảm</option><option value="stock_asc">Kho tăng</option><option value="stock_desc">Kho giảm</option></select>

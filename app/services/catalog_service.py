@@ -6,12 +6,8 @@ from collections import OrderedDict
 from typing import Any
 
 from app.config import settings
-from app.database import (
-    get_effective_price,
-    get_product_hot_metrics,
-    list_hot_product_ids,
-    record_catalog_stock,
-)
+from app.database import get_effective_price, list_hot_product_ids
+from app.services.canboso_service import canboso_service
 from app.services.datammo_service import datammo_service
 from app.services.taikhoan_service import taikhoan_service
 from app.utils import brand_visual, normalize_text, product_token
@@ -27,7 +23,7 @@ CATEGORY_RULES: list[tuple[str, str, str, tuple[str, ...]]] = [
     ("adobe", "🎨", "Adobe", ("adobe", "photoshop", "lightroom", "premiere")),
     ("netflix", "🔴", "Netflix", ("netflix",)),
     ("canva", "🖼️", "Canva", ("canva",)),
-    ("cursor", "🖥️", "Cursor", ("cursor",)),  # Kiro/AWS không phải Cursor; để vào Khác nếu chưa có category riêng.
+    ("cursor", "🖥️", "Cursor", ("cursor", "kiro")),
     ("deepseek", "🐋", "DeepSeek", ("deepseek",)),
     ("microsoft", "🪟", "Microsoft", ("microsoft", "office", "windows")),
     ("video_ai", "🎞️", "AI Video / Creative", ("kling", "krea", "openart", "open art", "suno")),
@@ -49,6 +45,7 @@ class CatalogService:
         self._token_map: dict[str, str] = {}
         self.provider_status: dict[str, dict[str, Any]] = {
             "taikhoan": {"label": "taikhoan.app", "configured": bool(settings.taikhoan_api_key), "ok": False, "count": 0, "error": ""},
+            "canboso": {"label": "CanBoSo", "configured": settings.canboso_configured, "ok": False, "count": 0, "error": ""},
             "datammo": {"label": "DataMmo", "configured": settings.datammo_configured, "ok": False, "count": 0, "error": ""},
         }
 
@@ -77,6 +74,8 @@ class CatalogService:
             tasks: list[tuple[str, Any]] = []
             if settings.taikhoan_api_key:
                 tasks.append(("taikhoan", taikhoan_service.get_products()))
+            if settings.canboso_configured:
+                tasks.append(("canboso", canboso_service.get_products(force_refresh=force_refresh)))
             if settings.datammo_configured:
                 tasks.append(("datammo", datammo_service.get_catalog_products(force_refresh=force_refresh)))
 
@@ -103,13 +102,27 @@ class CatalogService:
                         product = self._normalize_taikhoan(raw)
                         if product["id"]:
                             normalized.append(product)
-                    status["count"] = sum(1 for item in normalized if item["provider"] == provider)
+                elif provider == "canboso":
+                    for raw in result:
+                        if bool(raw.get("hiddenInBotMenu")):
+                            continue
+                        is_slot = bool(raw.get("isSlotProduct")) or str(raw.get("slotProductType") or "").lower() == "slot"
+                        if is_slot and not settings.canboso_include_slot_products:
+                            continue
+                        product = self._normalize_canboso(raw)
+                        if product["id"]:
+                            normalized.append(product)
+                    wallet = canboso_service.last_wallet_currency
+                    if wallet:
+                        status["wallet_currency"] = wallet
+                    if wallet == "USD" and not settings.canboso_allow_usd_wallet:
+                        status["note"] = "USD wallet: catalog chỉ hiển thị, mua tự động bị khóa"
                 else:
                     for raw in result:
                         product = self._normalize_datammo(raw)
                         if product["id"]:
                             normalized.append(product)
-                    status["count"] = sum(1 for item in normalized if item["provider"] == provider)
+                status["count"] = sum(1 for item in normalized if item["provider"] == provider)
                 status["ok"] = True
 
             if not normalized:
@@ -117,17 +130,6 @@ class CatalogService:
                 raise RuntimeError(f"Không đồng bộ được catalog: {detail}")
 
             products = self._deduplicate_products(normalized)
-
-            # Học biến động tồn kho từ số liệu provider thật. Phải ghi trước
-            # khi áp dụng "paused" của admin để không hiểu nhầm sản phẩm bị
-            # tạm ẩn là vừa bán hết.
-            try:
-                record_catalog_stock(products)
-            except Exception:
-                # Tracking hot là lớp bổ trợ; tuyệt đối không làm catalog chính
-                # hỏng nếu database lịch sử gặp sự cố cục bộ.
-                pass
-
             try:
                 from app.admin.repository import paused_product_ids
                 paused_ids = paused_product_ids()
@@ -156,12 +158,11 @@ class CatalogService:
         rate = max(1, get_usd_to_vnd_rate())
         source_usd = float(source_vnd) / rate
         # Đồng bộ snapshot để dashboard và bot luôn dùng cùng một bảng giá.
-        save_product_snapshot(
+        sale_price = save_product_snapshot(
             product_id=product_id,
             product_name=name,
             source_price_usd=source_usd,
         )
-        sale_price = get_effective_price(product_id)
         if sale_price is None:
             sale_price = self._round_up_thousand(source_vnd + settings.default_profit_vnd)
         return int(sale_price)
@@ -241,6 +242,58 @@ class CatalogService:
         product["manual_input_type"] = manual_input_type
         return product
 
+    def _normalize_canboso(self, raw: dict[str, Any]) -> dict[str, Any]:
+        external_id = str(raw.get("_id") or raw.get("product_id") or "").strip()
+        if not external_id:
+            return {"id": ""}
+
+        internal_id = f"canboso:{external_id}"
+        name = str(raw.get("product_name") or raw.get("product_name_raw") or "Sản phẩm CanBoSo").strip()
+        description = str(raw.get("description") or raw.get("description_raw") or "").strip()
+        slot_type = str(raw.get("slotProductType") or "account").lower()
+        is_slot = bool(raw.get("isSlotProduct")) or slot_type == "slot"
+        product_type = "slot" if is_slot else (slot_type or "account")
+        stats = raw.get("stats") if isinstance(raw.get("stats"), dict) else {}
+        stock = max(0, self._to_int(stats.get("available"), 0))
+        if is_slot and stock <= 0 and raw.get("marketAccountAvailable") is True:
+            stock = 1
+
+        wallet_currency = str(raw.get("walletCurrency") or canboso_service.last_wallet_currency or "VND").upper()
+        wallet_allowed = wallet_currency == "VND" or settings.canboso_allow_usd_wallet
+        auto_supported = bool(
+            settings.canboso_purchase_enabled
+            and wallet_allowed
+            and external_id
+            and stock > 0
+        )
+
+        product = self._base_product(
+            product_id=internal_id,
+            name=name,
+            description=description,
+            source_vnd=canboso_service.source_price_vnd(raw),
+            stock=stock,
+            product_type=product_type,
+            provider="canboso",
+            provider_label="CanBoSo",
+            external_product_id=external_id,
+            external_variant_id=None,
+            raw=raw,
+            auto_purchase_supported=auto_supported,
+            display_order=1500,
+        )
+        product["requires_email"] = bool(raw.get("requiresCustomerEmail"))
+        product["requires_slot_months"] = bool(raw.get("requiresSlotMonths"))
+        durations = raw.get("slotDurations") or []
+        if isinstance(durations, list):
+            product["slot_durations"] = [
+                self._to_int(value) for value in durations if self._to_int(value) > 0
+            ]
+        product["wallet_currency"] = wallet_currency
+        product["wallet_price"] = self._to_float(raw.get("walletPricing"), 0.0)
+        product["quantity_fixed"] = self._to_int(raw.get("quantityFixed"), 0) or None
+        return product
+
     def _normalize_datammo(self, raw: dict[str, Any]) -> dict[str, Any]:
         product_id = str(raw.get("id") or "")
         name = str(raw.get("name") or "Sản phẩm DataMmo").strip()
@@ -268,7 +321,7 @@ class CatalogService:
         )
 
     def _deduplicate_products(self, products: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        # Không gộp sản phẩm giữa hai provider: admin cần nhìn rõ nguồn hàng.
+        # Không gộp sản phẩm giữa các provider: admin cần nhìn rõ nguồn hàng.
         unique: OrderedDict[tuple[str, str, int, str], dict[str, Any]] = OrderedDict()
         for product in products:
             signature = (
@@ -322,12 +375,92 @@ class CatalogService:
             None,
         )
 
+    def category_page_size(self, category: str) -> int:
+        try:
+            from app.admin import repository as admin_repo
+            return int(admin_repo.catalog_display_setting(category).get("page_size") or 4)
+        except Exception:
+            return 4
+
+    def _apply_category_display_rules(
+        self,
+        category: str,
+        products: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        if not products:
+            return []
+        try:
+            from app.admin import repository as admin_repo
+            rules = admin_repo.sync_catalog_display_products(category, products)
+            setting = admin_repo.catalog_display_setting(category)
+        except Exception:
+            return sorted(
+                products,
+                key=lambda item: (
+                    int(item.get("stock") or 0) <= 0,
+                    int(item.get("display_order") or 999999),
+                    str(item.get("name") or "").lower(),
+                ),
+            )
+
+        visible = [
+            item for item in products
+            if int(rules.get(str(item.get("id")), {}).get("is_visible", 1)) == 1
+        ]
+        soldout_behavior = str(setting.get("soldout_behavior") or "push_bottom")
+        if soldout_behavior == "hide":
+            visible = [item for item in visible if int(item.get("stock") or 0) > 0]
+
+        mode = str(setting.get("display_mode") or "hybrid")
+        def base_position(item: dict[str, Any]) -> int:
+            rule = rules.get(str(item.get("id")), {})
+            return int(rule.get("base_position") or item.get("display_order") or 999999)
+
+        if mode == "manual":
+            visible.sort(key=lambda item: (base_position(item), str(item.get("name") or "").lower()))
+        elif mode == "auto":
+            if soldout_behavior == "keep":
+                visible.sort(key=lambda item: (
+                    int(item.get("display_order") or 999999),
+                    int(item.get("sale_price_vnd") or 0),
+                    -int(item.get("stock") or 0),
+                    str(item.get("name") or "").lower(),
+                ))
+            else:
+                visible.sort(key=lambda item: (
+                    int(item.get("stock") or 0) <= 0,
+                    int(item.get("display_order") or 999999),
+                    int(item.get("sale_price_vnd") or 0),
+                    -int(item.get("stock") or 0),
+                    str(item.get("name") or "").lower(),
+                ))
+        else:  # hybrid: manual base position + smart sold-out handling
+            visible.sort(key=lambda item: (
+                (int(item.get("stock") or 0) <= 0) if soldout_behavior == "push_bottom" else False,
+                base_position(item),
+                str(item.get("name") or "").lower(),
+            ))
+
+        max_visible = max(0, int(setting.get("max_visible") or 0))
+        if max_visible:
+            visible = visible[:max_visible]
+        return visible
+
     async def categories(self) -> list[dict[str, Any]]:
         products = await self.get_products()
+        try:
+            from app.admin import repository as admin_repo
+            rule_map = admin_repo.catalog_display_rule_map()
+        except Exception:
+            rule_map = {}
+        visible_products = [
+            product for product in products
+            if int(rule_map.get(str(product.get("id")), {}).get("is_visible", 1)) == 1
+        ]
         counts: OrderedDict[str, int] = OrderedDict((slug, 0) for slug, _, _, _ in CATEGORY_RULES)
-        for product in products:
+        for product in visible_products:
             counts[product["category"]] += 1
-        result = [{"slug": "all", "icon": "📋", "name": "Tất cả sản phẩm", "count": len(products)}]
+        result = [{"slug": "all", "icon": "📋", "name": "Tất cả sản phẩm", "count": len(visible_products)}]
         for slug, icon, label, _ in CATEGORY_RULES:
             count = counts.get(slug, 0)
             if count > 0:
@@ -337,133 +470,62 @@ class CatalogService:
     async def by_category(self, category: str) -> list[dict[str, Any]]:
         products = await self.get_products()
         if category == "all":
-            return self._smart_rank_products(products)
-        return self._smart_rank_products(
-            [item for item in products if item["category"] == category]
-        )
-
-    @staticmethod
-    def _hot_score(
-        product: dict[str, Any],
-        metric: dict[str, Any],
-        manual_rank: int | None,
-    ) -> int:
-        """Điểm hot dựa trên demand thật, không dựa đơn thuần vào tồn kho.
-
-        Tín hiệu mạnh nhất là chu kỳ nhập lại -> bán hết, sau đó là lượng tồn
-        giảm nhanh và đơn mua hoàn tất. Manual /hotadd vẫn hoạt động như một
-        boost để admin can thiệp khi cần, nhưng không khóa cứng toàn bộ list.
-        """
-        decrease_units = int(metric.get("decrease_units_7d") or 0)
-        decrease_events = int(metric.get("decrease_events_7d") or 0)
-        restocks = int(metric.get("restock_events_14d") or 0)
-        sold_outs = int(metric.get("sold_out_events_14d") or 0)
-        fast_cycles = int(metric.get("fast_sellout_cycles_14d") or 0)
-        completed_qty = int(metric.get("completed_qty_14d") or 0)
-        completed_orders = int(metric.get("completed_orders_14d") or 0)
-        cycles = min(restocks, sold_outs)
-
-        score = 0
-        score += min(140, completed_qty * 14)
-        score += min(60, completed_orders * 6)
-        score += min(120, decrease_units * 3)
-        score += min(60, decrease_events * 12)
-        score += min(135, sold_outs * 45)
-        score += min(84, restocks * 28)
-        score += min(120, cycles * 40)
-        score += min(240, fast_cycles * 80)
-
-        # Low-stock chỉ là tín hiệu phụ và chỉ được cộng khi đã có demand thật.
-        # Tránh hiểu sai sản phẩm vốn nhập ít là "hot".
-        has_activity = any(
-            (decrease_units, decrease_events, restocks, sold_outs, fast_cycles, completed_qty)
-        )
-        stock = max(0, int(product.get("stock") or 0))
-        if has_activity and 0 < stock <= 5:
-            score += 8
-
-        if manual_rank is not None:
-            score += max(120, 260 - manual_rank * 15)
-
-        return int(score)
-
-    def _smart_rank_products(
-        self,
-        products: list[dict[str, Any]],
-    ) -> list[dict[str, Any]]:
-        if not products:
-            return []
-
-        ids = [str(item.get("id") or "") for item in products]
-        try:
-            metrics = get_product_hot_metrics(ids)
-        except Exception:
-            metrics = {}
-
-        # /hotadd cũ vẫn có tác dụng, nhưng là boost thay vì ép cứng thứ tự.
-        manual_ids = list_hot_product_ids()
-        manual_rank = {product_id: index for index, product_id in enumerate(manual_ids)}
-        category_rank = {slug: index for index, slug in enumerate(HOT_CATEGORY_ORDER)}
-
-        def sort_key(item: dict[str, Any]) -> tuple[Any, ...]:
-            product_id = str(item.get("id") or "")
-            metric = metrics.get(product_id, {})
-            score = self._hot_score(item, metric, manual_rank.get(product_id))
-            item["hot_score"] = score
-            item["hot_signals"] = metric
-            return (
-                int(item.get("stock") or 0) <= 0,
-                -score,
-                category_rank.get(str(item.get("category") or ""), 99),
-                int(item.get("display_order") or 9999),
-                int(item.get("sale_price_vnd") or 0),
-                str(item.get("name") or "").lower(),
-            )
-
-        return sorted(products, key=sort_key)
+            groups: list[dict[str, Any]] = []
+            for slug, _, _, _ in CATEGORY_RULES:
+                category_products = [item for item in products if item["category"] == slug]
+                groups.extend(self._apply_category_display_rules(slug, category_products))
+            return groups
+        category_products = [item for item in products if item["category"] == category]
+        return self._apply_category_display_rules(category, category_products)
 
     async def hot_products(self) -> list[dict[str, Any]]:
         products = await self.get_products()
-        # Rà toàn bộ catalog: brand nào có demand thực cũng có thể lên Hot.
-        eligible = [item for item in products if int(item.get("stock") or 0) > 0]
+        try:
+            from app.admin import repository as admin_repo
+            display_rules = admin_repo.catalog_display_rule_map()
+        except Exception:
+            display_rules = {}
+        eligible = [
+            item for item in products
+            if item["category"] in HOT_CATEGORY_ORDER
+            and item["stock"] > 0
+            and int(display_rules.get(str(item.get("id")), {}).get("is_visible", 1)) == 1
+        ]
         if not eligible:
             return []
-        ranked = self._smart_rank_products(eligible)
-        limit = settings.hot_product_limit
 
-        # Có dữ liệu demand thì ưu tiên tuyệt đối theo score. Phần còn thiếu
-        # được fill round-robin theo brand/category để màn Hot ban đầu không
-        # bị 8 sản phẩm ChatGPT giống nhau khi hệ thống chưa học đủ lịch sử.
-        selected = [item for item in ranked if int(item.get("hot_score") or 0) > 0][:limit]
-        if len(selected) >= limit:
-            return selected
+        product_map = {item["id"]: item for item in eligible}
+        configured_ids = list_hot_product_ids()
+        selected: list[dict[str, Any]] = []
+        selected_ids: set[str] = set()
+        for product_id in configured_ids:
+            product = product_map.get(product_id)
+            if product and product_id not in selected_ids:
+                selected.append(product)
+                selected_ids.add(product_id)
+                if len(selected) >= settings.hot_product_limit:
+                    return selected
 
-        selected_ids = {str(item.get("id") or "") for item in selected}
-        fallback = [item for item in ranked if str(item.get("id") or "") not in selected_ids]
+        grouped: dict[str, list[dict[str, Any]]] = {category: [] for category in HOT_CATEGORY_ORDER}
+        for product in eligible:
+            if product["id"] not in selected_ids:
+                grouped[product["category"]].append(product)
+        for group in grouped.values():
+            group.sort(key=lambda item: (item["display_order"], item["sale_price_vnd"], -item["stock"], item["name"].lower()))
 
-        category_order = list(HOT_CATEGORY_ORDER)
-        for item in fallback:
-            category = str(item.get("category") or "other")
-            if category not in category_order:
-                category_order.append(category)
-
-        grouped: dict[str, list[dict[str, Any]]] = {category: [] for category in category_order}
-        for item in fallback:
-            grouped.setdefault(str(item.get("category") or "other"), []).append(item)
-
-        while len(selected) < limit:
+        while len(selected) < settings.hot_product_limit:
             added = False
-            for category in category_order:
-                group = grouped.get(category) or []
-                if not group:
-                    continue
-                selected.append(group.pop(0))
-                added = True
-                if len(selected) >= limit:
-                    break
+            for category in HOT_CATEGORY_ORDER:
+                group = grouped[category]
+                if group:
+                    product = group.pop(0)
+                    selected.append(product)
+                    selected_ids.add(product["id"])
+                    added = True
+                    if len(selected) >= settings.hot_product_limit:
+                        break
             if not added:
                 break
-
         return selected
 
 

@@ -95,9 +95,13 @@ def _telegram_destination_html(value: str) -> str:
 
 
 def _community_values() -> dict[str, str]:
+    # Dùng getattr để content renderer không làm toàn bộ command crash nếu
+    # một bản config cũ chưa có field community link.
+    group_noti = getattr(settings, "group_noti", "")
+    group_url = getattr(settings, "group_url", "")
     return {
-        "group_noti": _telegram_destination_html(settings.group_noti),
-        "group_url": _telegram_destination_html(settings.group_url),
+        "group_noti": _telegram_destination_html(group_noti),
+        "group_url": _telegram_destination_html(group_url),
     }
 
 
@@ -107,8 +111,10 @@ def _append_missing_community_links(key: str, lang: str, template: str, rendered
         return rendered
 
     values = _community_values()
-    missing_noti = settings.group_noti and "{group_noti}" not in template
-    missing_group = settings.group_url and "{group_url}" not in template
+    group_noti = getattr(settings, "group_noti", "")
+    group_url = getattr(settings, "group_url", "")
+    missing_noti = bool(group_noti) and "{group_noti}" not in template
+    missing_group = bool(group_url) and "{group_url}" not in template
     if not (missing_noti or missing_group):
         return rendered
 

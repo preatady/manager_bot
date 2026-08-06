@@ -148,6 +148,23 @@ def initialize_database() -> None:
             CREATE INDEX IF NOT EXISTS idx_sepay_transactions_request
                 ON sepay_transactions(request_code);
 
+            CREATE TABLE IF NOT EXISTS topup_approval_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                request_code TEXT NOT NULL,
+                sepay_transaction_id TEXT,
+                telegram_id INTEGER NOT NULL,
+                amount_vnd INTEGER NOT NULL,
+                approval_type TEXT NOT NULL,
+                note TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_topup_approval_logs_created
+                ON topup_approval_logs(id DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_topup_approval_logs_request
+                ON topup_approval_logs(request_code, id DESC);
+
             CREATE TABLE IF NOT EXISTS bot_broadcast_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 broadcast_type TEXT NOT NULL,
@@ -863,7 +880,42 @@ def create_topup_request(
     return dict(row) if row else {}
 
 
-def mark_topup_paid(request_code: str) -> dict[str, Any]:
+def _record_topup_approval(
+    conn: sqlite3.Connection,
+    *,
+    request_code: str,
+    sepay_transaction_id: str = "",
+    telegram_id: int,
+    amount_vnd: int,
+    approval_type: str,
+    note: str = "",
+    created_at: str | None = None,
+) -> None:
+    conn.execute(
+        """
+        INSERT INTO topup_approval_logs (
+            request_code, sepay_transaction_id, telegram_id,
+            amount_vnd, approval_type, note, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            str(request_code or "").strip().upper(),
+            str(sepay_transaction_id or "").strip() or None,
+            int(telegram_id),
+            int(amount_vnd),
+            str(approval_type or "manual").strip(),
+            str(note or "").strip(),
+            created_at or utc_now_iso(),
+        ),
+    )
+
+
+def mark_topup_paid(
+    request_code: str,
+    *,
+    approval_source: str = "manual",
+    note: str = "",
+) -> dict[str, Any]:
     """Duyệt yêu cầu nạp theo mã.
 
     Nếu SePay đã ghi nhận một giao dịch đang chờ duyệt, thao tác này đồng thời
@@ -915,6 +967,17 @@ def mark_topup_paid(request_code: str) -> dict[str, Any]:
                     """,
                     (code, str(pending_tx["sepay_transaction_id"])),
                 )
+
+            _record_topup_approval(
+                conn,
+                request_code=code,
+                sepay_transaction_id=str(pending_tx["sepay_transaction_id"]) if pending_tx else "",
+                telegram_id=int(request["telegram_id"]),
+                amount_vnd=int(request["amount_vnd"]),
+                approval_type=("sepay_verified" if pending_tx else str(approval_source or "manual")),
+                note=note,
+                created_at=now,
+            )
 
         user = conn.execute(
             "SELECT balance_vnd FROM bot_users WHERE telegram_id = ?",
@@ -1008,6 +1071,16 @@ def approve_sepay_payment(sepay_transaction_id: str) -> dict[str, Any]:
               AND sepay_transaction_id<>?
             """,
             (code, transaction_id),
+        )
+        _record_topup_approval(
+            conn,
+            request_code=code,
+            sepay_transaction_id=transaction_id,
+            telegram_id=telegram_id,
+            amount_vnd=amount,
+            approval_type="sepay_verified",
+            note="Duyệt từ hàng chờ SePay",
+            created_at=now,
         )
 
     return {
@@ -1209,6 +1282,16 @@ def process_sepay_payment(
                 ) VALUES (?, ?, ?, ?, ?, 'credited', ?, ?)
                 """,
                 (transaction_id, code, telegram_id, amount, transfer_content, raw_payload, now),
+            )
+            _record_topup_approval(
+                conn,
+                request_code=code,
+                sepay_transaction_id=transaction_id,
+                telegram_id=telegram_id,
+                amount_vnd=amount,
+                approval_type="auto_sepay",
+                note="Auto duyệt SePay",
+                created_at=now,
             )
             return {
                 "result": "credited",

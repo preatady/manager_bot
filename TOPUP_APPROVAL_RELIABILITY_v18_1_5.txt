@@ -1,0 +1,27 @@
+SmartOps Topup Approval Reliability v18.1.5
+
+Fix:
+- Hàng Duyệt nạp hiển thị cả:
+  1) SePay đã xác nhận -> Duyệt & cộng tiền bình thường.
+  2) Request chưa nhận SePay -> hiện cảnh báo, có nút đối soát.
+  3) Trường hợp webhook bị lỡ -> admin có thể Duyệt thủ công sau khi tự kiểm tra ngân hàng.
+- Duyệt thủ công vẫn idempotent: request đã paid không cộng lần hai.
+- Nếu webhook SePay đến sau khi đã duyệt thủ công, transaction được ghi request_already_paid và không cộng lại.
+- Thêm topup_approval_logs để có lịch sử duyệt SePay / auto / thủ công.
+- Tổng đã nạp của user và Nạp hôm nay dùng bot_topup_requests.status=paid làm nguồn chuẩn,
+  nên duyệt thủ công vẫn được tính đúng là tiền nạp.
+- Không sửa logic mua hàng, Pricing, Catalog Display, CanBoSo.
+
+Test:
+- Python compile OK.
+- Jinja parse OK.
+- CSS braces cân bằng.
+- SePay pending -> approve: balance + đúng 1 lần.
+- Approve lại cùng transaction: duplicate, balance không đổi.
+- Manual approve -> balance + đúng 1 lần.
+- Webhook đến muộn sau manual approve -> request_already_paid, balance không đổi.
+
+Cài:
+- Copy 5 file vào root project và Replace.
+- Restart run_BOT.bat.
+- Ctrl + F5.

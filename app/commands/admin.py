@@ -16,8 +16,8 @@ from app.database import (
     remove_brand_icon,
     set_brand_icon,
 )
-from app.emoji_runtime import custom_emoji_status
 from app.services.taikhoan_service import taikhoan_service
+from app.services.canboso_service import canboso_service
 from app.services.datammo_service import datammo_service
 from app.services.catalog_service import catalog_service
 from app.utils import BRAND_LABELS, escape_html, format_vnd
@@ -154,6 +154,26 @@ async def source_balance_command(
         )
     except Exception as exc:
         lines.append(f"• taikhoan.app: ❌ {escape_html(exc)}")
+
+    if settings.canboso_configured:
+        try:
+            data = await canboso_service.get_balance()
+            balance_text = str(data.get("balanceText") or "").strip()
+            if not balance_text:
+                currency = str(data.get("walletCurrency") or "VND").upper()
+                amount = data.get("balance") or 0
+                balance_text = format_vnd(int(float(amount))) if currency == "VND" else f"{float(amount):,.2f} {currency}"
+            extra = ""
+            if str(data.get("walletCurrency") or "").upper() == "USD" and data.get("balanceVnd") is not None:
+                try:
+                    extra = f" (≈ {format_vnd(int(float(data.get('balanceVnd') or 0)))})"
+                except (TypeError, ValueError):
+                    extra = ""
+            lines.append(f"• CanBoSo: <b>{escape_html(balance_text)}</b>{extra}")
+        except Exception as exc:
+            lines.append(f"• CanBoSo: ❌ {escape_html(exc)}")
+    else:
+        lines.append("• CanBoSo: <i>Chưa cấu hình key</i>")
 
     if settings.datammo_configured:
         try:
@@ -392,16 +412,6 @@ async def set_icon_command(
             await test_message.delete()
         except Exception:
             pass
-
-    # SmartOpsLoggingBot có thể tự retry bằng Unicode khi Telegram từ chối
-    # custom emoji. Trong trường hợp đó không báo sai rằng icon đã hoạt động.
-    if custom_emoji_status() is False:
-        await update.effective_message.reply_text(
-            "⚠️ Telegram hiện không cho bot dùng custom emoji. "
-            "UI đã tự chuyển sang emoji thường để khách vẫn dùng bình thường.\n\n"
-            "Nếu tài khoản sở hữu bot có Telegram Premium, hãy restart bot rồi thử lại."
-        )
-        return
 
     set_brand_icon(brand_slug, custom_emoji_id)
 
