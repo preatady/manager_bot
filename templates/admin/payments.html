@@ -35,7 +35,7 @@
     {% endif %}
   </div>
 </div>
-{% if waiting_for_sepay.total %}
+{% if waiting_for_sepay is defined and waiting_for_sepay.total %}
 <section class="sepay-diagnostic-card">
   <div class="sepay-diagnostic-head">
     <div>
