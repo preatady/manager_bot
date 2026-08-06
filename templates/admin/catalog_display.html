@@ -1,13 +1,13 @@
 {% extends "admin/base.html" %}
 {% block body_class %}catalog-display-page{% endblock %}
-{% block styles %}<link rel="stylesheet" href="/static/admin-catalog-display-v18.css?v=18.0">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/admin-catalog-display-v18.css?v=19.0">{% endblock %}
 {% block content %}
 <section class="catalog-display-shell">
   <header class="catalog-display-hero">
     <div>
       <span class="catalog-kicker">TELEGRAM CATALOG</span>
       <h2>Hiển thị sản phẩm trên Bot</h2>
-      <p>Đặt thứ tự gốc một lần. SmartOps tự đẩy sản phẩm hết hàng xuống cuối và đưa chúng về đúng vị trí khi có hàng lại.</p>
+      <p>Không cần xếp từng sản phẩm từ đầu. Chọn chiến lược Smart, ghim vài sản phẩm quan trọng; SmartOps tự xếp phần còn lại theo dữ liệu bán, kho và giá.</p>
     </div>
     <div class="hero-actions">
       <label class="category-switcher">
@@ -32,72 +32,163 @@
 
         <section class="display-settings-card">
           <div class="settings-title">
-            <div><span class="catalog-kicker">DISPLAY LOGIC</span><h3>{{ selected_category.icon }} {{ selected_category.name }}</h3></div>
+            <div>
+              <span class="catalog-kicker">SMART DISPLAY ENGINE</span>
+              <h3>{{ selected_category.icon }} {{ selected_category.name }}</h3>
+              <p class="settings-lead">Rule quyết định thứ tự thật trên Telegram; danh sách bên dưới chỉ dùng để ghim, ẩn hoặc manual override.</p>
+            </div>
             <span class="settings-badge">{{ products|length }} sản phẩm nguồn</span>
           </div>
-          <div class="settings-grid">
-            <label><span>Chế độ xếp</span><select name="display_mode" id="displayMode">
-              <option value="hybrid" {{ 'selected' if setting.display_mode=='hybrid' else '' }}>Hybrid · Thủ công + thông minh</option>
-              <option value="manual" {{ 'selected' if setting.display_mode=='manual' else '' }}>Manual · Đúng vị trí đã đặt</option>
-              <option value="auto" {{ 'selected' if setting.display_mode=='auto' else '' }}>Auto · SmartOps tự xếp</option>
-            </select><small id="modeHelp">Vị trí bạn kéo là gốc; kho hết chỉ thay đổi vị trí hiển thị tạm thời.</small></label>
-            <label><span>Sản phẩm / trang</span><select name="page_size" id="pageSize">
-              {% for size in [3,4,5,6,8,10,12] %}<option value="{{ size }}" {{ 'selected' if setting.page_size==size else '' }}>{{ size }} sản phẩm</option>{% endfor %}
-            </select><small>Khuyến nghị 4–5 để Telegram mobile dễ đọc.</small></label>
-            <label><span>Hiển thị tối đa</span><input name="max_visible" id="maxVisible" type="number" min="0" max="500" value="{{ setting.max_visible }}"><small>0 = hiển thị tất cả sản phẩm đang bật.</small></label>
-            <label><span>Khi hết hàng</span><select name="soldout_behavior" id="soldoutBehavior">
-              <option value="push_bottom" {{ 'selected' if setting.soldout_behavior=='push_bottom' else '' }}>Đẩy xuống cuối</option>
-              <option value="hide" {{ 'selected' if setting.soldout_behavior=='hide' else '' }}>Ẩn khỏi menu</option>
-              <option value="keep" {{ 'selected' if setting.soldout_behavior=='keep' else '' }}>Giữ nguyên vị trí</option>
-            </select><small>Restock không ghi đè vị trí gốc nên sản phẩm tự quay lại đúng chỗ.</small></label>
+
+          <div class="settings-grid smart-settings-grid">
+            <label>
+              <span>Cách điều khiển</span>
+              <select name="display_mode" id="displayMode">
+                <option value="smart" {{ 'selected' if setting.display_mode=='smart' else '' }}>Smart Priority · Khuyến nghị</option>
+                <option value="manual" {{ 'selected' if setting.display_mode=='manual' else '' }}>Manual · Tôi tự kéo thứ tự</option>
+              </select>
+              <small id="modeHelp">SmartOps tự rank; bạn chỉ ghim ngoại lệ cần ưu tiên.</small>
+            </label>
+
+            <label id="strategyField">
+              <span>Chiến lược Smart</span>
+              <select name="sort_strategy" id="smartStrategy">
+                <option value="balanced" {{ 'selected' if setting.sort_strategy=='balanced' else '' }}>Cân bằng · bán + kho + giá</option>
+                <option value="best_selling" {{ 'selected' if setting.sort_strategy=='best_selling' else '' }}>Bán chạy · ưu tiên đơn gần đây</option>
+                <option value="stock" {{ 'selected' if setting.sort_strategy=='stock' else '' }}>Kho khỏe · tồn nhiều trước</option>
+                <option value="price_low" {{ 'selected' if setting.sort_strategy=='price_low' else '' }}>Giá thấp trước</option>
+                <option value="price_high" {{ 'selected' if setting.sort_strategy=='price_high' else '' }}>Giá cao trước</option>
+                <option value="name" {{ 'selected' if setting.sort_strategy=='name' else '' }}>Tên A → Z</option>
+              </select>
+              <small>Dùng dữ liệu thật; không phải điểm AI giả lập.</small>
+            </label>
+
+            <label>
+              <span>Sản phẩm / trang</span>
+              <select name="page_size" id="pageSize">
+                {% for size in [3,4,5,6,8,10,12] %}<option value="{{ size }}" {{ 'selected' if setting.page_size==size else '' }}>{{ size }} sản phẩm</option>{% endfor %}
+              </select>
+              <small>Khuyến nghị 4–5 cho Telegram mobile.</small>
+            </label>
+
+            <label>
+              <span>Hiển thị tối đa</span>
+              <input name="max_visible" id="maxVisible" type="number" min="0" max="500" value="{{ setting.max_visible }}">
+              <small>0 = tất cả sản phẩm đang bật.</small>
+            </label>
+
+            <label>
+              <span>Khi hết hàng</span>
+              <select name="soldout_behavior" id="soldoutBehavior">
+                <option value="push_bottom" {{ 'selected' if setting.soldout_behavior=='push_bottom' else '' }}>Đẩy xuống cuối</option>
+                <option value="hide" {{ 'selected' if setting.soldout_behavior=='hide' else '' }}>Ẩn tạm khỏi menu</option>
+                <option value="keep" {{ 'selected' if setting.soldout_behavior=='keep' else '' }}>Giữ theo rule</option>
+              </select>
+              <small>Restock tự rank lại; không cần reset vị trí.</small>
+            </label>
           </div>
-          <div class="logic-strip">
-            <div><i class="logic-dot base"></i><span><b>Vị trí gốc</b> do bạn kéo thả</span></div>
+
+          <div class="logic-strip smart-logic-strip">
+            <div><i class="logic-dot pin"></i><span><b>1. Ghim</b> ngoại lệ bạn chọn</span></div>
             <span class="logic-arrow">→</span>
-            <div><i class="logic-dot stock"></i><span><b>Kho = 0</b> SmartOps xử lý tạm</span></div>
+            <div><i class="logic-dot sales"></i><span><b>2. Smart rank</b> theo đơn/kho/giá</span></div>
             <span class="logic-arrow">→</span>
-            <div><i class="logic-dot restore"></i><span><b>Có hàng lại</b> tự về vị trí gốc</span></div>
+            <div><i class="logic-dot stock"></i><span><b>3. Hết hàng</b> xử lý theo rule</span></div>
+            <span class="logic-arrow">→</span>
+            <div><i class="logic-dot restore"></i><span><b>4. Restock</b> tự tính lại</span></div>
           </div>
         </section>
 
-        <section class="display-products-card">
+        <section class="display-products-card" id="productManagerCard">
           <div class="product-manager-head">
-            <div><span class="catalog-kicker">MANUAL ORDER</span><h3>Thứ tự gốc</h3><p>Kéo thả để đổi vị trí. Sản phẩm mới từ API luôn được thêm vào cuối danh sách.</p></div>
+            <div>
+              <span class="catalog-kicker" id="managerKicker">SMART PRIORITY</span>
+              <h3 id="managerTitle">Ưu tiên & ngoại lệ</h3>
+              <p id="managerDescription">Không cần kéo cả danh sách. Ghim sản phẩm quan trọng; SmartOps tự xếp phần còn lại.</p>
+            </div>
             <div class="manager-tools">
               <div class="mini-search"><span>⌕</span><input id="displaySearch" type="search" placeholder="Tìm sản phẩm..."></div>
               <button type="button" class="btn secondary" id="showAllBtn">Hiện tất cả</button>
               <button type="button" class="btn secondary" id="hideAllBtn">Ẩn tất cả</button>
             </div>
           </div>
+
+          <div class="smart-explainer">
+            <span><b>Ghim</b> = luôn ưu tiên trong nhóm còn hàng</span>
+            <span><b>7D / 30D</b> = số lượng bán thành công gần đây</span>
+            <span><b>HOT</b> = sản phẩm đã được đánh dấu nổi bật</span>
+          </div>
+
           <div class="product-manager-table">
-            <div class="display-table-head"><span></span><span>Vị trí</span><span>Sản phẩm</span><span>Nguồn</span><span>Kho</span><span>Giá bán</span><span>Hiển thị</span></div>
+            <div class="display-table-head smart-table-head">
+              <span></span><span>Hạng</span><span>Sản phẩm</span><span>Tín hiệu Smart</span><span>Kho</span><span>Giá bán</span><span>Hiển thị</span>
+            </div>
             <div class="display-rows" id="displayRows">
               {% for p in products %}
-              <div class="display-row" draggable="true" data-product-id="{{ p.id }}" data-name="{{ p.name|lower }}" data-stock="{{ p.stock }}" data-default-order="{{ p.display_order }}" data-sale="{{ p.sale_price_vnd }}">
-                <button class="drag-handle" type="button" aria-label="Kéo để đổi vị trí" title="Kéo để đổi vị trí">⋮⋮</button>
-                <span class="position-number">{{ p.base_position }}</span>
-                <div class="display-product"><span class="product-glyph">{{ p.brand_icon or p.category_icon or '◇' }}</span><div><b>{{ p.name }}</b><small>{{ p.brand_name }} · {{ p.provider_label }}</small></div></div>
-                <span class="provider-chip {{ p.provider }}">{{ p.provider_label }}</span>
-                <div class="stock-cell"><b>{{ p.stock }}</b>{% if p.stock <= 0 %}<small class="stock-out">Hết hàng</small>{% elif p.stock <= 5 %}<small class="stock-low">Sắp hết</small>{% else %}<small>Còn hàng</small>{% endif %}</div>
+              <div class="display-row {{ 'is-pinned' if p.is_pinned else '' }}"
+                   draggable="{{ 'true' if setting.display_mode=='manual' else 'false' }}"
+                   data-product-id="{{ p.id }}"
+                   data-name="{{ p.name|lower }}"
+                   data-stock="{{ p.stock }}"
+                   data-base-position="{{ p.base_position }}"
+                   data-default-order="{{ p.display_order }}"
+                   data-sale="{{ p.sale_price_vnd }}"
+                   data-sales7="{{ p.sold_7d }}"
+                   data-sales30="{{ p.sold_30d }}"
+                   data-hot="{{ 1 if p.is_hot else 0 }}">
+                <button class="drag-handle" type="button" aria-label="Kéo thứ tự ở Manual mode" title="Chỉ kéo được khi chọn Manual">⋮⋮</button>
+                <span class="position-number">{{ '%02d'|format(p.smart_rank) if p.smart_rank else '—' }}</span>
+
+                <div class="display-product">
+                  <span class="product-glyph">{{ p.brand_icon or p.category_icon or '◇' }}</span>
+                  <div>
+                    <b>{{ p.name }}</b>
+                    <small>{{ p.provider_label }} · vị trí manual {{ p.base_position }}</small>
+                  </div>
+                </div>
+
+                <div class="smart-signals">
+                  <label class="pin-toggle" title="Ghim sản phẩm này lên nhóm ưu tiên">
+                    <input type="checkbox" name="pinned_product" value="{{ p.id }}" {{ 'checked' if p.is_pinned else '' }}>
+                    <span>★</span><em>{{ 'Đã ghim' if p.is_pinned else 'Ghim' }}</em>
+                  </label>
+                  {% if p.is_hot %}<span class="signal-chip hot">HOT</span>{% endif %}
+                  {% if p.sold_7d %}<span class="signal-chip sales">7D · {{ p.sold_7d }}</span>{% endif %}
+                  {% if p.sold_30d %}<span class="signal-chip muted">30D · {{ p.sold_30d }}</span>{% endif %}
+                  {% if not p.sold_30d and not p.is_hot %}<span class="signal-chip muted">Chưa có sale</span>{% endif %}
+                </div>
+
+                <div class="stock-cell">
+                  <b>{{ p.stock }}</b>
+                  {% if p.stock <= 0 %}<small class="stock-out">Hết hàng</small>
+                  {% elif p.stock <= 5 %}<small class="stock-low">Sắp hết</small>
+                  {% else %}<small>Còn hàng</small>{% endif %}
+                </div>
+
                 <strong class="sale-money">{{ p.sale_price_vnd|vnd }}</strong>
-                <label class="visibility-switch"><input type="checkbox" name="visible_product" value="{{ p.id }}" {{ 'checked' if p.is_visible else '' }}><span></span><em>{{ 'Hiện' if p.is_visible else 'Ẩn' }}</em></label>
+
+                <label class="visibility-switch">
+                  <input type="checkbox" name="visible_product" value="{{ p.id }}" {{ 'checked' if p.is_visible else '' }}>
+                  <span></span><em>{{ 'Hiện' if p.is_visible else 'Ẩn' }}</em>
+                </label>
               </div>
               {% else %}<div class="display-empty">Nhóm này chưa có sản phẩm.</div>{% endfor %}
             </div>
           </div>
         </section>
       </form>
+
       <div class="bottom-actions">
-        <form action="/admin/catalog-display/reset" method="post" onsubmit="return confirm('Khôi phục thứ tự về mặc định từ nguồn? Trạng thái ẩn/hiện vẫn được giữ.');">
+        <form action="/admin/catalog-display/reset" method="post" onsubmit="return confirm('Khôi phục thứ tự Manual về mặc định từ nguồn? Ghim và trạng thái ẩn/hiện vẫn được giữ.');">
           <input type="hidden" name="category" value="{{ selected_category.slug }}">
-          <button class="btn secondary" type="submit">Khôi phục thứ tự mặc định</button>
+          <button class="btn secondary" type="submit">Reset thứ tự Manual</button>
         </form>
         <button class="btn primary" type="submit" form="catalogDisplayForm">Lưu thay đổi</button>
       </div>
     </main>
 
     <aside class="catalog-preview-card">
-      <div class="preview-head"><div><span class="catalog-kicker">LIVE PREVIEW</span><h3>Telegram</h3></div><span class="preview-state">Xem trước</span></div>
+      <div class="preview-head"><div><span class="catalog-kicker">LIVE PREVIEW</span><h3>Telegram</h3></div><span class="preview-state">Theo rule thật</span></div>
       <div class="telegram-preview">
         <div class="telegram-title">{{ selected_category.icon }} <b>{{ selected_category.name }}</b></div>
         <div class="telegram-sub" id="previewMeta">{{ preview_products|length }} sản phẩm</div>
@@ -109,12 +200,12 @@
         <div class="telegram-nav"><button type="button">1</button><button type="button">2</button><button type="button">3</button><span>…</span></div>
       </div>
       <div class="preview-notes">
-        <div><span class="note-icon">↕</span><p><b>Hybrid không phá thứ tự gốc.</b> Hết hàng chỉ bị đẩy xuống ở lúc render Telegram.</p></div>
-        <div><span class="note-icon">↺</span><p><b>Restock tự động.</b> Không cần cron/job reset vị trí.</p></div>
-        <div><span class="note-icon">＋</span><p><b>Sản phẩm mới</b> được nối vào cuối, không chen vào danh sách bạn đã sắp.</p></div>
+        <div><span class="note-icon">★</span><p><b>Ghim chỉ là ngoại lệ.</b> Bạn không cần tự xếp toàn bộ 31 sản phẩm.</p></div>
+        <div><span class="note-icon">↗</span><p><b>Smart dùng dữ liệu thật.</b> Đơn 7/30 ngày, HOT, kho và giá quyết định rank.</p></div>
+        <div><span class="note-icon">↺</span><p><b>Restock tự động.</b> Hàng về là sản phẩm được rank lại ngay, không reset bằng cron.</p></div>
       </div>
     </aside>
   </div>
 </section>
 {% endblock %}
-{% block scripts %}<script src="/static/admin-catalog-display-v18.js?v=18.0"></script>{% endblock %}
+{% block scripts %}<script src="/static/admin-catalog-display-v18.js?v=19.0"></script>{% endblock %}

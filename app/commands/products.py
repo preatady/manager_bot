@@ -14,6 +14,7 @@ from app.keyboards import (
 from app.services.catalog_service import catalog_service
 from app.services.message_service import (
     begin_screen,
+    safe_edit_screen,
     send_screen_text,
     track_callback_message,
 )
@@ -44,12 +45,13 @@ async def send_hot_products(
     keyboard = hot_products_keyboard(products, lang)
 
     if edit and update.callback_query:
-        await update.callback_query.edit_message_text(
+        await safe_edit_screen(
+            update,
+            context,
             text,
             parse_mode=ParseMode.HTML,
             reply_markup=keyboard,
         )
-        await track_callback_message(update, context)
         return
 
     if prepare:
@@ -76,12 +78,13 @@ async def send_categories(
     keyboard = categories_keyboard(categories, lang)
 
     if edit and update.callback_query:
-        await update.callback_query.edit_message_text(
+        await safe_edit_screen(
+            update,
+            context,
             categories_text(lang, len(categories)),
             parse_mode=ParseMode.HTML,
             reply_markup=keyboard,
         )
-        await track_callback_message(update, context)
         return
 
     if prepare:
@@ -126,7 +129,9 @@ async def show_category(
         {"name": "Tất cả sản phẩm"},
     )
 
-    await update.callback_query.edit_message_text(
+    await safe_edit_screen(
+        update,
+        context,
         product_list_text(
             str(category_item["name"]),
             len(products),
@@ -144,7 +149,6 @@ async def show_category(
             lang=lang,
         ),
     )
-    await track_callback_message(update, context)
 
 
 async def show_product_detail(
@@ -163,10 +167,11 @@ async def show_product_detail(
         )
         return
 
-    await update.callback_query.edit_message_text(
+    await safe_edit_screen(
+        update,
+        context,
         product_detail_text(product, quantity, lang),
         parse_mode=ParseMode.HTML,
         reply_markup=product_detail_keyboard(product, quantity, lang),
         disable_web_page_preview=True,
     )
-    await track_callback_message(update, context)

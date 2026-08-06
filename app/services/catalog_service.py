@@ -393,6 +393,9 @@ class CatalogService:
             from app.admin import repository as admin_repo
             rules = admin_repo.sync_catalog_display_products(category, products)
             setting = admin_repo.catalog_display_setting(category)
+            signals = admin_repo.catalog_product_sales_signals([
+                str(item.get("id") or "") for item in products
+            ])
         except Exception:
             return sorted(
                 products,
@@ -411,35 +414,112 @@ class CatalogService:
         if soldout_behavior == "hide":
             visible = [item for item in visible if int(item.get("stock") or 0) > 0]
 
-        mode = str(setting.get("display_mode") or "hybrid")
+        def product_id(item: dict[str, Any]) -> str:
+            return str(item.get("id") or "")
+
         def base_position(item: dict[str, Any]) -> int:
-            rule = rules.get(str(item.get("id")), {})
+            rule = rules.get(product_id(item), {})
             return int(rule.get("base_position") or item.get("display_order") or 999999)
 
+        def pinned(item: dict[str, Any]) -> bool:
+            return bool(int(rules.get(product_id(item), {}).get("is_pinned", 0)))
+
+        def signal(item: dict[str, Any], key: str) -> int:
+            return int(signals.get(product_id(item), {}).get(key) or 0)
+
+        def stock_value(item: dict[str, Any]) -> int:
+            return max(0, int(item.get("stock") or 0))
+
+        def sale_value(item: dict[str, Any]) -> int:
+            return max(0, int(item.get("sale_price_vnd") or 0))
+
+        def stock_health(item: dict[str, Any]) -> int:
+            value = stock_value(item)
+            if value >= 10:
+                return 3
+            if value >= 5:
+                return 2
+            if value > 0:
+                return 1
+            return 0
+
+        def soldout_key(item: dict[str, Any]) -> int:
+            if soldout_behavior != "push_bottom":
+                return 0
+            return 1 if stock_value(item) <= 0 else 0
+
+        mode = str(setting.get("display_mode") or "smart")
+        if mode in {"hybrid", "auto"}:
+            mode = "smart"
+
         if mode == "manual":
-            visible.sort(key=lambda item: (base_position(item), str(item.get("name") or "").lower()))
-        elif mode == "auto":
-            if soldout_behavior == "keep":
-                visible.sort(key=lambda item: (
-                    int(item.get("display_order") or 999999),
-                    int(item.get("sale_price_vnd") or 0),
-                    -int(item.get("stock") or 0),
-                    str(item.get("name") or "").lower(),
-                ))
-            else:
-                visible.sort(key=lambda item: (
-                    int(item.get("stock") or 0) <= 0,
-                    int(item.get("display_order") or 999999),
-                    int(item.get("sale_price_vnd") or 0),
-                    -int(item.get("stock") or 0),
-                    str(item.get("name") or "").lower(),
-                ))
-        else:  # hybrid: manual base position + smart sold-out handling
             visible.sort(key=lambda item: (
-                (int(item.get("stock") or 0) <= 0) if soldout_behavior == "push_bottom" else False,
+                soldout_key(item),
                 base_position(item),
                 str(item.get("name") or "").lower(),
             ))
+        else:
+            strategy = str(setting.get("sort_strategy") or "balanced")
+
+            def common_prefix(item: dict[str, Any]) -> tuple[int, int]:
+                # Sold-out policy always wins. A pinned but unavailable product
+                # still goes down when the admin selected push_bottom.
+                return (
+                    soldout_key(item),
+                    0 if pinned(item) else 1,
+                )
+
+            if strategy == "best_selling":
+                visible.sort(key=lambda item: (
+                    *common_prefix(item),
+                    -signal(item, "sold_7d"),
+                    -signal(item, "sold_30d"),
+                    0 if signal(item, "is_hot") else 1,
+                    -stock_health(item),
+                    sale_value(item),
+                    str(item.get("name") or "").lower(),
+                ))
+            elif strategy == "stock":
+                visible.sort(key=lambda item: (
+                    *common_prefix(item),
+                    -stock_value(item),
+                    0 if signal(item, "is_hot") else 1,
+                    -signal(item, "sold_7d"),
+                    sale_value(item),
+                    str(item.get("name") or "").lower(),
+                ))
+            elif strategy == "price_low":
+                visible.sort(key=lambda item: (
+                    *common_prefix(item),
+                    sale_value(item),
+                    -signal(item, "sold_7d"),
+                    -stock_value(item),
+                    str(item.get("name") or "").lower(),
+                ))
+            elif strategy == "price_high":
+                visible.sort(key=lambda item: (
+                    *common_prefix(item),
+                    -sale_value(item),
+                    -signal(item, "sold_7d"),
+                    -stock_value(item),
+                    str(item.get("name") or "").lower(),
+                ))
+            elif strategy == "name":
+                visible.sort(key=lambda item: (
+                    *common_prefix(item),
+                    str(item.get("name") or "").lower(),
+                    sale_value(item),
+                ))
+            else:  # balanced
+                visible.sort(key=lambda item: (
+                    *common_prefix(item),
+                    0 if signal(item, "is_hot") else 1,
+                    -signal(item, "sold_7d"),
+                    -signal(item, "sold_30d"),
+                    -stock_health(item),
+                    sale_value(item),
+                    str(item.get("name") or "").lower(),
+                ))
 
         max_visible = max(0, int(setting.get("max_visible") or 0))
         if max_visible:
