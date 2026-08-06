@@ -301,6 +301,10 @@ async def catalog_display_manager(request: Request, category: str = "") -> HTMLR
     category_products = list(grouped.get(category, []))
     rules = repo.sync_catalog_display_products(category, category_products)
     setting = repo.catalog_display_setting(category)
+    signals = repo.catalog_product_sales_signals([
+        str(item.get("id") or "") for item in category_products
+    ])
+
     base_products = sorted(
         category_products,
         key=lambda item: (
@@ -308,15 +312,43 @@ async def catalog_display_manager(request: Request, category: str = "") -> HTMLR
             str(item.get("name") or "").lower(),
         ),
     )
+
+    preview_products = catalog_service._apply_category_display_rules(category, category_products)
+    preview_rank = {
+        str(item.get("id")): index
+        for index, item in enumerate(preview_products, start=1)
+    }
+
+    if setting.get("display_mode") == "manual":
+        manager_sequence = base_products
+    else:
+        preview_ids = {str(item.get("id")) for item in preview_products}
+        remainder = [item for item in category_products if str(item.get("id")) not in preview_ids]
+        remainder.sort(key=lambda item: (
+            0 if int(rules.get(str(item.get("id")), {}).get("is_visible", 1)) else 1,
+            0 if int(rules.get(str(item.get("id")), {}).get("is_pinned", 0)) else 1,
+            int(item.get("stock") or 0) <= 0,
+            int(rules.get(str(item.get("id")), {}).get("base_position") or 999999),
+            str(item.get("name") or "").lower(),
+        ))
+        manager_sequence = [*preview_products, *remainder]
+
     manager_rows: list[dict[str, Any]] = []
-    for item in base_products:
-        rule = rules.get(str(item.get("id")), {})
+    for item in manager_sequence:
+        product_id = str(item.get("id") or "")
+        rule = rules.get(product_id, {})
+        signal = signals.get(product_id, {})
         manager_rows.append({
             **item,
             "is_visible": bool(int(rule.get("is_visible", 1))),
+            "is_pinned": bool(int(rule.get("is_pinned", 0))),
             "base_position": int(rule.get("base_position") or 0),
+            "smart_rank": int(preview_rank.get(product_id, 0)),
+            "sold_7d": int(signal.get("sold_7d") or 0),
+            "sold_30d": int(signal.get("sold_30d") or 0),
+            "is_hot": bool(int(signal.get("is_hot") or 0)),
         })
-    preview_products = catalog_service._apply_category_display_rules(category, category_products)
+
     selected_meta = category_meta.get(category, {"slug": category, "name": category, "icon": "📦"})
 
     return templates.TemplateResponse(
@@ -340,12 +372,14 @@ async def catalog_display_manager(request: Request, category: str = "") -> HTMLR
 async def catalog_display_save(
     request: Request,
     category: str = Form(...),
-    display_mode: str = Form("hybrid"),
+    display_mode: str = Form("smart"),
+    sort_strategy: str = Form("balanced"),
     page_size: int = Form(4),
     max_visible: int = Form(0),
     soldout_behavior: str = Form("push_bottom"),
     product_order: str = Form("[]"),
     visible_product: list[str] = Form(default=[]),
+    pinned_product: list[str] = Form(default=[]),
 ):
     try:
         parsed = json.loads(product_order or "[]")
@@ -355,33 +389,38 @@ async def catalog_display_save(
         repo.save_catalog_display_config(
             category=category,
             display_mode=display_mode,
+            sort_strategy=sort_strategy,
             page_size=page_size,
             max_visible=max_visible,
             soldout_behavior=soldout_behavior,
             ordered_product_ids=ordered_ids,
             visible_product_ids=set(visible_product),
+            pinned_product_ids=set(pinned_product),
         )
     except Exception as exc:
         return RedirectResponse(
             f"/admin/catalog-display?category={quote(category)}&error={quote('Không lưu được cấu hình: ' + str(exc))}",
             status_code=303,
         )
+
     repo.audit(
         "catalog.display.update",
-        f"Cập nhật hiển thị Telegram cho {category}: {display_mode}, {page_size}/trang",
+        f"Cập nhật hiển thị Telegram cho {category}: {display_mode}/{sort_strategy}, {page_size}/trang",
         entity_type="catalog_display",
         entity_id=category,
         metadata={
             "display_mode": display_mode,
+            "sort_strategy": sort_strategy,
             "page_size": page_size,
             "max_visible": max_visible,
             "soldout_behavior": soldout_behavior,
             "visible_count": len(visible_product),
+            "pinned_count": len(pinned_product),
         },
         ip_address=client_ip(request),
     )
     return RedirectResponse(
-        f"/admin/catalog-display?category={quote(category)}&notice={quote('Đã lưu cách hiển thị trên Telegram.')}",
+        f"/admin/catalog-display?category={quote(category)}&notice={quote('Đã lưu Smart Display. Telegram dùng rule mới ngay.')}",
         status_code=303,
     )
 

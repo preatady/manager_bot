@@ -102,6 +102,30 @@ def initialize_admin_database() -> None:
             """
         )
 
+
+        # v19: Smart Priority catalog display. These migrations are local to
+        # Catalog Display and preserve all existing rules/data.
+        catalog_setting_columns = {
+            str(row["name"])
+            for row in conn.execute("PRAGMA table_info(admin_catalog_display_settings)").fetchall()
+        }
+        if "sort_strategy" not in catalog_setting_columns:
+            conn.execute(
+                "ALTER TABLE admin_catalog_display_settings "
+                "ADD COLUMN sort_strategy TEXT NOT NULL DEFAULT 'balanced'"
+            )
+
+        catalog_rule_columns = {
+            str(row["name"])
+            for row in conn.execute("PRAGMA table_info(admin_product_display_rules)").fetchall()
+        }
+        if "is_pinned" not in catalog_rule_columns:
+            conn.execute(
+                "ALTER TABLE admin_product_display_rules "
+                "ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0"
+            )
+
+
         # v13.1: idempotency key for manual balance credits. This prevents
         # a slow/double submit from crediting the same user twice.
         balance_columns = {
@@ -971,7 +995,8 @@ def validate_profit_guard(source_vnd: int, sale_vnd: int) -> tuple[bool, str]:
 # Telegram catalog display manager
 # ---------------------------------------------------------------------------
 CATALOG_DISPLAY_DEFAULTS: dict[str, Any] = {
-    "display_mode": "hybrid",
+    "display_mode": "smart",
+    "sort_strategy": "balanced",
     "page_size": 4,
     "max_visible": 0,
     "soldout_behavior": "push_bottom",
@@ -990,8 +1015,21 @@ def catalog_display_setting(category: str) -> dict[str, Any]:
         result.update(dict(row))
     result["page_size"] = max(1, min(12, int(result.get("page_size") or 4)))
     result["max_visible"] = max(0, int(result.get("max_visible") or 0))
-    if result.get("display_mode") not in {"hybrid", "manual", "auto"}:
-        result["display_mode"] = "hybrid"
+
+    # v18 used hybrid/auto. v19 folds both into Smart Priority so old databases
+    # upgrade without requiring the admin to reset every category.
+    mode = str(result.get("display_mode") or "smart")
+    if mode in {"hybrid", "auto"}:
+        mode = "smart"
+    if mode not in {"smart", "manual"}:
+        mode = "smart"
+    result["display_mode"] = mode
+
+    strategy = str(result.get("sort_strategy") or "balanced")
+    if strategy not in {"balanced", "best_selling", "stock", "price_low", "price_high", "name"}:
+        strategy = "balanced"
+    result["sort_strategy"] = strategy
+
     if result.get("soldout_behavior") not in {"push_bottom", "hide", "keep"}:
         result["soldout_behavior"] = "push_bottom"
     return result
@@ -1069,18 +1107,26 @@ def save_catalog_display_config(
     *,
     category: str,
     display_mode: str,
+    sort_strategy: str,
     page_size: int,
     max_visible: int,
     soldout_behavior: str,
     ordered_product_ids: list[str],
     visible_product_ids: set[str],
+    pinned_product_ids: set[str],
 ) -> None:
     category = str(category or "other").strip().lower() or "other"
-    display_mode = display_mode if display_mode in {"hybrid", "manual", "auto"} else "hybrid"
+    if display_mode in {"hybrid", "auto"}:
+        display_mode = "smart"
+    display_mode = display_mode if display_mode in {"smart", "manual"} else "smart"
+    sort_strategy = sort_strategy if sort_strategy in {
+        "balanced", "best_selling", "stock", "price_low", "price_high", "name"
+    } else "balanced"
     soldout_behavior = soldout_behavior if soldout_behavior in {"push_bottom", "hide", "keep"} else "push_bottom"
     page_size = max(1, min(12, int(page_size or 4)))
     max_visible = max(0, min(500, int(max_visible or 0)))
     now = utc_now_iso()
+
     clean_order: list[str] = []
     seen: set[str] = set()
     for raw in ordered_product_ids:
@@ -1088,34 +1134,121 @@ def save_catalog_display_config(
         if product_id and product_id not in seen:
             clean_order.append(product_id)
             seen.add(product_id)
+
     visible_product_ids = {str(value).strip() for value in visible_product_ids if str(value).strip()}
+    pinned_product_ids = {str(value).strip() for value in pinned_product_ids if str(value).strip()}
+
     with connection() as conn:
         conn.execute(
             """
-            INSERT INTO admin_catalog_display_settings(category,display_mode,page_size,max_visible,soldout_behavior,updated_at)
-            VALUES (?,?,?,?,?,?)
+            INSERT INTO admin_catalog_display_settings(
+                category,display_mode,sort_strategy,page_size,max_visible,soldout_behavior,updated_at
+            ) VALUES (?,?,?,?,?,?,?)
             ON CONFLICT(category) DO UPDATE SET
                 display_mode=excluded.display_mode,
+                sort_strategy=excluded.sort_strategy,
                 page_size=excluded.page_size,
                 max_visible=excluded.max_visible,
                 soldout_behavior=excluded.soldout_behavior,
                 updated_at=excluded.updated_at
             """,
-            (category, display_mode, page_size, max_visible, soldout_behavior, now),
+            (category, display_mode, sort_strategy, page_size, max_visible, soldout_behavior, now),
         )
+
         for index, product_id in enumerate(clean_order, start=1):
+            current = conn.execute(
+                "SELECT base_position FROM admin_product_display_rules WHERE product_id=?",
+                (product_id,),
+            ).fetchone()
+            # Smart mode must not rewrite the user's manual fallback order every
+            # time the dynamic rank changes. Manual mode is the only place where
+            # drag/drop commits base_position.
+            if display_mode == "manual":
+                base_position = index
+            else:
+                base_position = int(current["base_position"] or index) if current else index
+
             conn.execute(
                 """
-                INSERT INTO admin_product_display_rules(product_id,category,is_visible,base_position,updated_at)
-                VALUES (?,?,?,?,?)
+                INSERT INTO admin_product_display_rules(
+                    product_id,category,is_visible,is_pinned,base_position,updated_at
+                ) VALUES (?,?,?,?,?,?)
                 ON CONFLICT(product_id) DO UPDATE SET
                     category=excluded.category,
                     is_visible=excluded.is_visible,
+                    is_pinned=excluded.is_pinned,
                     base_position=excluded.base_position,
                     updated_at=excluded.updated_at
                 """,
-                (product_id, category, 1 if product_id in visible_product_ids else 0, index, now),
+                (
+                    product_id,
+                    category,
+                    1 if product_id in visible_product_ids else 0,
+                    1 if product_id in pinned_product_ids else 0,
+                    base_position,
+                    now,
+                ),
             )
+
+
+def catalog_product_sales_signals(product_ids: list[str]) -> dict[str, dict[str, Any]]:
+    """Batch-load real ranking signals for Catalog Display.
+
+    These signals are intentionally deterministic: successful quantity sold in
+    the last 7/30 days plus the existing HOT flag. No opaque AI score.
+    """
+    clean_ids = list(dict.fromkeys(str(value or "").strip() for value in product_ids if str(value or "").strip()))
+    result = {
+        product_id: {
+            "sold_7d": 0,
+            "sold_30d": 0,
+            "last_sale_at": "",
+            "is_hot": 0,
+        }
+        for product_id in clean_ids
+    }
+    if not clean_ids:
+        return result
+
+    cutoff_7 = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    cutoff_30 = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+    id_marks = ",".join("?" for _ in clean_ids)
+    status_marks = ",".join("?" for _ in COMPLETED_STATUSES)
+
+    with connection() as conn:
+        sales_rows = conn.execute(
+            f"""
+            SELECT product_id,
+                   COALESCE(SUM(CASE WHEN created_at >= ? THEN quantity ELSE 0 END),0) sold_7d,
+                   COALESCE(SUM(quantity),0) sold_30d,
+                   MAX(created_at) last_sale_at
+            FROM bot_orders
+            WHERE lower(status) IN ({status_marks})
+              AND product_id IN ({id_marks})
+              AND created_at >= ?
+            GROUP BY product_id
+            """,
+            (cutoff_7, *COMPLETED_STATUSES, *clean_ids, cutoff_30),
+        ).fetchall()
+
+        hot_rows = conn.execute(
+            f"SELECT product_id FROM bot_hot_products WHERE product_id IN ({id_marks})",
+            tuple(clean_ids),
+        ).fetchall()
+
+    for row in sales_rows:
+        product_id = str(row["product_id"])
+        if product_id in result:
+            result[product_id].update({
+                "sold_7d": int(row["sold_7d"] or 0),
+                "sold_30d": int(row["sold_30d"] or 0),
+                "last_sale_at": str(row["last_sale_at"] or ""),
+            })
+    for row in hot_rows:
+        product_id = str(row["product_id"])
+        if product_id in result:
+            result[product_id]["is_hot"] = 1
+    return result
 
 
 def reset_catalog_display_order(category: str, products: list[dict[str, Any]]) -> None:
