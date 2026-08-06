@@ -9,6 +9,7 @@ set "PYTHON=.venv\Scripts\python.exe"
 set "SERVER_LOG=%TEMP%\taphoa_mmo_server.log"
 set "NGROK_LOG=%TEMP%\taphoa_mmo_ngrok.log"
 set "WEBHOOK_PATH=/webhook/sepay-taikhoan"
+set "SEPAY_STATUS_FILE=%TEMP%\taphoa_mmo_sepay_reconcile_status.txt"
 
 if not exist "%PYTHON%" (
     echo [LOI] Khong tim thay %PYTHON%
@@ -49,6 +50,7 @@ for /f "tokens=5" %%P in ('netstat -ano ^| findstr ":%PORT%" ^| findstr "LISTENI
 )
 del /q "%SERVER_LOG%" >nul 2>&1
 del /q "%NGROK_LOG%" >nul 2>&1
+del /q "%SEPAY_STATUS_FILE%" >nul 2>&1
 timeout /t 1 /nobreak >nul
 
 echo [1/3] Khoi dong Web + Webhook Server...
@@ -84,7 +86,12 @@ if defined PUBLIC_URL (
     echo  [OK] Ngrok      : !PUBLIC_URL!
     echo  [OK] SePay Hook : !PUBLIC_URL!%WEBHOOK_PATH%
     >"%TEMP%\taphoa_mmo_current_webhook.txt" echo !PUBLIC_URL!%WEBHOOK_PATH%
-    for /f "usebackq delims=" %%R in (`"%PYTHON%" -c "from app.config import settings; print('READY' if settings.sepay_api_token else 'MISSING')"`) do set "SEPAY_RECONCILE=%%R"
+
+    set "SEPAY_RECONCILE=MISSING"
+    "%PYTHON%" -c "from app.config import settings; print('READY' if settings.sepay_api_token else 'MISSING')" >"%SEPAY_STATUS_FILE%" 2>nul
+    if exist "%SEPAY_STATUS_FILE%" set /p "SEPAY_RECONCILE="<"%SEPAY_STATUS_FILE%"
+    del /q "%SEPAY_STATUS_FILE%" >nul 2>&1
+
     if "!SEPAY_RECONCILE!"=="MISSING" echo  [WARN] SEPAY_API_TOKEN chua co: giao dich bi lo webhook se khong tu doi soat.
     echo  [NOTE] URL ngrok dong co the doi moi lan chay. SePay phai tro dung URL hook hien tai.
 ) else (
@@ -110,6 +117,7 @@ taskkill /F /IM ngrok.exe >nul 2>&1
 for /f "tokens=5" %%P in ('netstat -ano ^| findstr ":%PORT%" ^| findstr "LISTENING"') do (
     taskkill /F /T /PID %%P >nul 2>&1
 )
+del /q "%SEPAY_STATUS_FILE%" >nul 2>&1
 echo Da tat toan bo.
 timeout /t 1 /nobreak >nul
 endlocal
