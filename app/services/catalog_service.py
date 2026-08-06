@@ -447,20 +447,33 @@ class CatalogService:
         return visible
 
     async def categories(self) -> list[dict[str, Any]]:
+        """Return category counters that match what Telegram will actually render.
+
+        v18 introduced per-category display rules (hide/show, max_visible and sold-out
+        behaviour).  The old counter only looked at ``is_visible`` so the number on a
+        category button could disagree with the products shown after opening it.
+        Keep one source of truth by calculating each counter through the same display
+        pipeline used by :meth:`by_category`.
+        """
         products = await self.get_products()
-        try:
-            from app.admin import repository as admin_repo
-            rule_map = admin_repo.catalog_display_rule_map()
-        except Exception:
-            rule_map = {}
-        visible_products = [
-            product for product in products
-            if int(rule_map.get(str(product.get("id")), {}).get("is_visible", 1)) == 1
+        counts: OrderedDict[str, int] = OrderedDict()
+        total_effective = 0
+
+        for slug, _, _, _ in CATEGORY_RULES:
+            category_products = [item for item in products if item["category"] == slug]
+            effective_products = self._apply_category_display_rules(slug, category_products)
+            count = len(effective_products)
+            counts[slug] = count
+            total_effective += count
+
+        result = [
+            {
+                "slug": "all",
+                "icon": "📋",
+                "name": "Tất cả sản phẩm",
+                "count": total_effective,
+            }
         ]
-        counts: OrderedDict[str, int] = OrderedDict((slug, 0) for slug, _, _, _ in CATEGORY_RULES)
-        for product in visible_products:
-            counts[product["category"]] += 1
-        result = [{"slug": "all", "icon": "📋", "name": "Tất cả sản phẩm", "count": len(visible_products)}]
         for slug, icon, label, _ in CATEGORY_RULES:
             count = counts.get(slug, 0)
             if count > 0:
