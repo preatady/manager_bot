@@ -157,6 +157,12 @@ def initialize_admin_database() -> None:
             "manager_bot_admin_id": "0",
             "manager_bot_enabled": "0",
             "manager_bot_alerts": "1",
+            # Membership gate cho /start. Mặc định OFF để không ảnh hưởng bot đang chạy.
+            "membership_gate_enabled": "0",
+            "membership_gate_chat_ref": "",
+            "membership_gate_chat_id": "",
+            "membership_gate_join_url": "",
+            "membership_gate_label": "",
         }
         for key, value in defaults.items():
             conn.execute(

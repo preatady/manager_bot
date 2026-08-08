@@ -2,10 +2,16 @@
 
 {% block body_class %}pricing-page{% endblock %}
 {% block styles %}
-<link rel="stylesheet" href="/static/pricing-operations-v14.css?v=14.0">
+<link rel="stylesheet" href="/static/pricing-operations-v14.css?v=20.1">
 {% endblock %}
 
 {% block content %}
+<nav class="so-workspace-tabs" data-product-workspace aria-label="Không gian Sản phẩm">
+  <a href="/admin/products">Danh mục</a>
+  <a class="active" href="/admin/pricing">Giá bán</a>
+  <a href="/admin/catalog-display">Hiển thị Bot</a>
+</nav>
+
 <svg width="0" height="0" style="position:absolute">
   <symbol id="i-bag" viewBox="0 0 24 24"><path d="M6 8h12l-1 12H7L6 8Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 9V6a3 3 0 0 1 6 0v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="i-box" viewBox="0 0 24 24"><path d="m12 3 8 4.5-8 4.5-8-4.5L12 3Z" fill="currentColor" opacity=".9"/><path d="M4 8v8.5L12 21v-9L4 8Zm16 0-8 4v9l8-4.5V8Z" fill="currentColor" opacity=".65"/></symbol>
@@ -29,8 +35,8 @@
 
 <section class="pricing-hero">
   <div class="pricing-hero-copy">
-    <span class="pricing-kicker">PRICING OPERATIONS</span>
-    <h2>Pricing Studio</h2>
+    <span class="pricing-kicker">PRODUCT OPERATIONS</span>
+    <h2>Sản phẩm</h2>
     <p>Điều hành giá vốn, giá bán, lợi nhuận và quảng cáo trong một workspace thống nhất.</p>
     <div class="provider-strip" aria-label="Trạng thái nguồn hàng">
       {% for provider_key, provider in provider_status.items() %}
@@ -48,7 +54,7 @@
   </div>
 </section>
 
-<section class="pricing-kpis" aria-label="Tổng quan Pricing Studio">
+<section class="pricing-kpis" aria-label="Tổng quan sản phẩm">
   <article class="pricing-kpi"><span class="pricing-kpi-icon tone-violet"><svg width="20" height="20"><use href="#i-box"/></svg></span><div><span>Tổng sản phẩm</span><strong>{{ stats.total }}</strong><small>Sản phẩm trong catalog</small></div></article>
   <article class="pricing-kpi"><span class="pricing-kpi-icon tone-green"><svg width="20" height="20"><use href="#i-check"/></svg></span><div><span>Còn hàng</span><strong>{{ stats.in_stock }}</strong><small>Có thể bán ngay</small></div></article>
   <article class="pricing-kpi"><span class="pricing-kpi-icon tone-amber"><svg width="20" height="20"><use href="#i-flame"/></svg></span><div><span>Nổi bật</span><strong>{{ stats.featured }}</strong><small>Đang được ưu tiên</small></div></article>
@@ -135,7 +141,7 @@
             <div class="actions">
               <form method="post" action="/products/{{ product.id }}/feature-toggle"><input type="hidden" name="featured" value="{% if product.featured %}0{% else %}1{% endif %}"><button class="icon-btn star {% if product.featured %}on{% endif %}" type="submit" title="Ghim hot" data-tooltip="Ghim nổi bật" aria-label="Ghim sản phẩm nổi bật"><svg width="16" height="16"><use href="#i-star"/></svg></button></form>
               <button class="icon-btn promote promo-btn" type="button" title="Quảng cáo" data-tooltip="Soạn quảng cáo" aria-label="Soạn quảng cáo cho sản phẩm" data-id="{{ product.id }}" data-name="{{ product.name }}" data-price="{{ product.effective_vnd }}" data-stock="{{ product.available }}" data-brand="{{ brand_class }}" data-brand-label="{{ brand_label }}" data-mark="{{ brand_mark }}" data-logo="{{ brand_logo }}"><svg width="16" height="16"><use href="#i-mega"/></svg></button>
-              <button class="icon-btn more" type="button" title="Tùy chọn" data-tooltip="Tùy chọn" aria-label="Tùy chọn sản phẩm"><svg width="16" height="16"><use href="#i-more"/></svg></button>
+              <button class="icon-btn more rename-product-btn" type="button" title="Đổi tên sản phẩm" data-tooltip="Đổi tên sản phẩm" aria-label="Đổi tên sản phẩm" data-product-id="{{ product.id }}" data-product-name="{{ product.name }}"><svg width="16" height="16"><use href="#i-more"/></svg></button>
             </div>
           </div>
         {% endfor %}
@@ -329,6 +335,47 @@ Stock may sell out quickly. Buy now!!!`,zh:`🔥 新货到店
   function openProductDrawer(btn){drawer.classList.remove('hidden');drawer.classList.remove('global-mode');title.textContent='Quảng cáo sản phẩm';form.action='/broadcast/product';document.getElementById('testBtn').formAction='/broadcast/product/test';summary.style.display='flex';document.getElementById('promoQuickMeta').style.display='grid';autoToggleBtn.style.display='block';document.getElementById('dProductId').value=btn.dataset.id;document.getElementById('dProductName').value=btn.dataset.name;document.getElementById('dProductPrice').value=btn.dataset.price;document.getElementById('dProductStock').value=btn.dataset.stock;document.getElementById('dNameView').textContent=btn.dataset.name;document.getElementById('dPriceView').textContent=formatVnd(btn.dataset.price);document.getElementById('dStockView').textContent=btn.dataset.stock+' sản phẩm';addedQtyInput.value=btn.dataset.stock||'0';dBrand.className='brand-icon '+(btn.dataset.brand||'other');dBrandFallback.textContent=btn.dataset.mark||'MM';if(btn.dataset.logo){dBrandLogo.src=btn.dataset.logo;dBrandLogo.style.display='block';dBrandFallback.style.display='none';dBrandLogo.onerror=()=>{dBrand.classList.add('logo-error');dBrandLogo.style.display='none';dBrandFallback.style.display='block'}}else{dBrandLogo.removeAttribute('src');dBrandLogo.style.display='none';dBrandFallback.style.display='block'}const defaults=defaultMessages(btn.dataset.name,btn.dataset.price,btn.dataset.stock,addedQtyInput.value);for(const lang of ['vi','en','zh'])messages[lang].value=defaults[lang];setActiveLang('vi');updateCtaPreview();document.querySelectorAll('.promo-btn').forEach(x=>x.classList.toggle('active',x===btn));loadAutoRule(btn.dataset.id)}
   function openGlobalDrawer(){drawer.classList.remove('hidden');drawer.classList.add('global-mode');title.textContent='Gửi tin users';form.action='/broadcast/global';document.getElementById('testBtn').formAction='/broadcast/global/test';summary.style.display='none';document.getElementById('promoQuickMeta').style.display='none';autoToggleBtn.style.display='none';autoPanel.classList.remove('open');for(const lang of ['vi','en','zh'])messages[lang].value='';setActiveLang('vi')}
   document.querySelectorAll('.promo-btn').forEach(btn=>btn.onclick=()=>openProductDrawer(btn));document.getElementById('globalBroadcastBtn').onclick=openGlobalDrawer;document.getElementById('closeDrawer').onclick=()=>drawer.classList.add('hidden');
+
+  document.querySelectorAll('.rename-product-btn').forEach(btn=>btn.addEventListener('click',async e=>{
+    e.stopPropagation();
+    const row=btn.closest('.product-row');
+    const nameEl=row?.querySelector('.product-name');
+    const current=(nameEl?.textContent||btn.dataset.productName||'').trim();
+    const nextRaw=await cuteDialog({
+      title:'Đổi tên sản phẩm',
+      message:'Tên mới chỉ thay đổi phần hiển thị. Product ID, nguồn hàng, giá và logic mua vẫn giữ nguyên.',
+      input:true,
+      value:current,
+      placeholder:'Nhập tên sản phẩm mới',
+      confirmText:'Lưu tên',
+      badge:'✎'
+    });
+    if(nextRaw===null)return;
+    const next=String(nextRaw||'').replace(/\s+/g,' ').trim();
+    if(!next||next===current)return;
+    const fd=new FormData();fd.set('display_name',next);
+    setButtonBusy(btn,true,'');
+    try{
+      const data=await apiPost(`/products/${encodeURIComponent(btn.dataset.productId)}/display-name`,fd);
+      const saved=String(data.display_name||next).trim();
+      if(nameEl){nameEl.textContent=saved;nameEl.title=saved}
+      row.dataset.name=saved.toLowerCase();
+      btn.dataset.productName=saved;
+      const promo=row.querySelector('.promo-btn');
+      if(promo)promo.dataset.name=saved;
+      if(document.getElementById('dProductId').value===btn.dataset.productId){
+        document.getElementById('dProductName').value=saved;
+        document.getElementById('dNameView').textContent=saved;
+        refreshPromoDefaults();
+      }
+      renderRows();
+      showToast('Đã đổi tên sản phẩm.');
+    }catch(err){
+      showToast(err.message,'error','Không đổi được tên');
+    }finally{
+      setButtonBusy(btn,false);
+    }
+  }));
 
   form.addEventListener('submit',async e=>{e.preventDefault();const btn=e.submitter||document.getElementById('sendAllBtn');const explicitAction=btn&&btn.hasAttribute('formaction')?btn.getAttribute('formaction'):'';const url=explicitAction||form.getAttribute('action')||form.action;const isTest=url.includes('/test');if(!isTest){const productName=document.getElementById('dProductName').value;const ok=await cuteDialog({title:form.action.includes('/product')?'Gửi quảng cáo?':'Gửi thông báo?',message:form.action.includes('/product')?`Gửi quảng cáo “${productName}” tới nhóm user đã chọn?`:'Gửi nội dung này tới nhóm user đã chọn?',confirmText:'Gửi ngay',badge:'📣'});if(!ok)return}setButtonBusy(btn,true,isTest?'Đang gửi test...':'Đang gửi...');try{const data=await apiPost(url,new FormData(form));showToast(data.message,'success',isTest?'Gửi test thành công':'Gửi thành công')}catch(err){showToast(err.message,'error','Gửi thất bại')}finally{setButtonBusy(btn,false)}});
 

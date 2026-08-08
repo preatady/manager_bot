@@ -1,0 +1,113 @@
+{% extends "admin/base.html" %}
+{% block body_class %}overview-v22{% endblock %}
+{% block content %}
+<section class="v22-page-head">
+  <div>
+    <span class="v22-kicker">OPERATIONS OVERVIEW</span>
+    <h2>Hôm nay</h2>
+    <p>Một màn hình để biết cửa hàng đang ổn hay có việc cần xử lý.</p>
+  </div>
+  <div class="v22-head-actions">
+    <a class="v22-btn secondary" href="/admin/system?live=1">Kiểm tra hệ thống</a>
+    <a class="v22-btn primary" href="/admin/orders">Mở đơn hàng</a>
+  </div>
+</section>
+
+<div class="v22-overview-grid">
+  <section class="v22-panel v22-attention">
+    <div class="v22-panel-head">
+      <div>
+        <span class="v22-kicker">ATTENTION</span>
+        <h3>Cần bạn xử lý</h3>
+        <p>Chỉ đưa lên những tín hiệu có hành động rõ ràng.</p>
+      </div>
+      <span class="v22-attention-count {{ 'is-clear' if not alerts else '' }}">{{ alerts|length }}</span>
+    </div>
+    <div class="v22-attention-list">
+      {% for item in alerts %}
+      <a class="v22-attention-item {{ item.level }}" href="{{ item.href }}">
+        <span class="v22-attention-icon">{{ '!' if item.level == 'critical' else '↑' if item.level == 'warning' else 'i' }}</span>
+        <div><b>{{ item.title }}</b><p>{{ item.text }}</p></div>
+        <span class="v22-attention-action">Xử lý <i>→</i></span>
+      </a>
+      {% else %}
+      <div class="v22-clear-state">
+        <span>✓</span>
+        <div><b>Không có việc khẩn cấp</b><p>Đơn hàng, thanh toán, biên lợi nhuận và catalog chưa có cảnh báo cần xử lý ngay.</p></div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="v22-quick-links">
+      <a href="/admin/payments">Thanh toán <span>→</span></a>
+      <a href="/admin/pricing">Sản phẩm <span>→</span></a>
+      <a href="/admin/customers">Khách hàng <span>→</span></a>
+    </div>
+  </section>
+
+  <section class="v22-panel v22-snapshot">
+    <div class="v22-panel-head compact">
+      <div><span class="v22-kicker">TODAY</span><h3>Ảnh chụp vận hành</h3></div>
+      <span class="v22-live-pill"><i></i> Live</span>
+    </div>
+    <div class="v22-metric-list">
+      <div class="v22-metric"><span>Doanh thu</span><strong>{{ metrics.revenue_today|vnd }}</strong><small>7 ngày · {{ metrics.revenue_7d|vnd }}</small></div>
+      <div class="v22-metric {{ 'danger' if metrics.profit_today < 0 else 'positive' }}"><span>Lợi nhuận</span><strong>{{ metrics.profit_today|vnd }}</strong><small>Ước tính từ đơn hoàn thành</small></div>
+      <div class="v22-metric"><span>Đơn hôm nay</span><strong>{{ metrics.orders_today }}</strong><small>{{ metrics.success_rate }}% hoàn thành</small></div>
+      {% set action_total = metrics.orders_pending + metrics.payment_attention %}
+      <div class="v22-metric {{ 'danger' if action_total else 'positive' }}"><span>Cần xử lý</span><strong>{{ action_total }}</strong><small>{{ 'Mở Attention để xử lý' if action_total else 'Đang ổn định' }}</small></div>
+    </div>
+  </section>
+</div>
+
+<div class="v22-insight-grid">
+  <section class="v22-panel v22-chart-panel">
+    <div class="v22-panel-head">
+      <div><span class="v22-kicker">PERFORMANCE</span><h3>Doanh thu 7 ngày</h3><p>Xu hướng từ các đơn đã hoàn thành.</p></div>
+      <div class="v22-chart-total"><span>Tổng</span><strong>{{ metrics.revenue_7d|vnd }}</strong></div>
+    </div>
+    <div class="chart chart-v10 v22-chart" id="revenueChart" data-series='{{ metrics.chart|tojson }}'></div>
+  </section>
+
+  <section class="v22-panel v22-provider-panel">
+    <div class="v22-panel-head">
+      <div><span class="v22-kicker">SUPPLY</span><h3>Nguồn hàng</h3><p>Trạng thái kết nối hiện tại.</p></div>
+      <a class="v22-text-link" href="/admin/system?live=1">Kiểm tra →</a>
+    </div>
+    <div class="v22-provider-list">
+      {% for key,p in provider_status.items() %}
+      <div class="v22-provider-row">
+        <span class="v22-provider-dot {{ 'ok' if p.ok else 'warn' if p.configured else 'off' }}"></span>
+        <div><b>{{ p.label }}</b><small>{% if not p.configured %}Chưa cấu hình{% elif p.ok %}Đang hoạt động{% else %}Cần kiểm tra{% endif %}</small></div>
+        <strong>{{ p.count or 0 }} SP</strong>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<section class="v22-panel v22-activity-panel">
+  <div class="v22-panel-head">
+    <div><span class="v22-kicker">RECENT ACTIVITY</span><h3>Đơn gần đây</h3><p>Theo dõi các giao dịch mới nhất mà không rời trang tổng quan.</p></div>
+    <a class="v22-text-link" href="/admin/orders">Xem tất cả →</a>
+  </div>
+  <div class="v22-table-wrap">
+    <table class="v22-table">
+      <thead><tr><th>Mã đơn</th><th>Khách hàng</th><th>Sản phẩm</th><th>Số tiền</th><th>Trạng thái</th><th>Thời gian</th></tr></thead>
+      <tbody>
+      {% for o in metrics.recent_orders %}
+        <tr>
+          <td><a class="v22-order-link" href="/admin/orders/{{ o.id }}">{{ o.order_code }}</a></td>
+          <td><div class="v22-person"><span>{{ (o.full_name or o.username or 'K')[:1]|upper }}</span><div><b>{{ o.full_name or o.telegram_id }}</b><small>@{{ o.username or '—' }}</small></div></div></td>
+          <td class="v22-truncate">{{ o.product_name }}</td>
+          <td class="v22-money">{{ o.total_vnd|vnd }}</td>
+          <td><span class="status {{ o.status|lower }}">{{ o.status|status_label }}</span></td>
+          <td class="v22-time">{{ o.created_at|dt }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6"><div class="table-empty">Chưa có đơn hàng.</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

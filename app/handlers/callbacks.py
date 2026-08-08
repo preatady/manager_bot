@@ -15,7 +15,11 @@ from app.commands.products import (
     show_category,
     show_product_detail,
 )
-from app.commands.start import send_home, set_language_and_open_home
+from app.commands.start import (
+    handle_membership_check,
+    send_home,
+    set_language_and_open_home,
+)
 from app.commands.topup import topup_button
 from app.database import get_user, get_user_language
 from app.keyboards import confirm_order_keyboard, month_keyboard
@@ -67,6 +71,10 @@ async def callback_router(
     try:
         if data.startswith("iconpack:"):
             await handle_icon_pack_callback(update, context)
+            return
+
+        if data == "membership:check":
+            await handle_membership_check(update, context)
             return
 
         if data.startswith("lang:"):

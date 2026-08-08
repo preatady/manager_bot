@@ -7,6 +7,7 @@ from typing import Any
 
 from app.config import settings
 from app.database import get_effective_price, list_hot_product_ids
+from app.product_names import apply_display_names
 from app.services.canboso_service import canboso_service
 from app.services.datammo_service import datammo_service
 from app.services.taikhoan_service import taikhoan_service
@@ -58,7 +59,7 @@ class CatalogService:
             and time.time() - self._loaded_at < settings.catalog_cache_seconds
         )
         if cache_valid and not force_refresh:
-            return self._products
+            return apply_display_names(self._products)
 
         async with self._lock:
             cache_valid = (
@@ -66,7 +67,7 @@ class CatalogService:
                 and time.time() - self._loaded_at < settings.catalog_cache_seconds
             )
             if cache_valid and not force_refresh:
-                return self._products
+                return apply_display_names(self._products)
 
             normalized: list[dict[str, Any]] = []
             errors: list[str] = []
@@ -152,7 +153,7 @@ class CatalogService:
             self._products = products
             self._loaded_at = time.time()
             self._token_map = {product["token"]: product["id"] for product in products}
-            return self._products
+            return apply_display_names(self._products)
 
     def _price_for(self, product_id: str, name: str, source_vnd: int) -> int:
         rate = max(1, get_usd_to_vnd_rate())

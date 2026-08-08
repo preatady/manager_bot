@@ -1,0 +1,117 @@
+{% extends "admin/base.html" %}
+{% block content %}
+<section class="ops-hero ops-hero-reference ui-enter">
+  <div class="ops-hero-copy">
+    <span class="ops-kicker"><i></i> LIVE OPERATIONS</span>
+    <h2>Điều hành cửa hàng<br><span>từ một màn hình.</span></h2>
+    <p>Tập trung vào doanh thu, lợi nhuận và các điểm cần xử lý. Những phần ổn định được chủ động giảm nhiễu.</p>
+  </div>
+
+  <div class="hero-signal-stage" data-hero-stage aria-label="Tín hiệu vận hành nhanh">
+    <article class="hero-signal-card signal-revenue" data-hero-card>
+      <small>Doanh thu</small>
+      <strong>{{ metrics.revenue_today|vnd }}</strong>
+      <span class="hero-signal-status positive">LIVE</span>
+    </article>
+    <article class="hero-signal-card signal-profit {{ 'is-negative' if metrics.profit_today < 0 else 'is-positive' }}" data-hero-card>
+      <small>Lợi nhuận</small>
+      <strong>{{ metrics.profit_today|vnd }}</strong>
+      <span class="hero-signal-status">NET</span>
+    </article>
+    <article class="hero-signal-card signal-orders" data-hero-card>
+      <small>Đơn hôm nay</small>
+      <strong>{{ metrics.orders_today }}</strong>
+      <span>{{ metrics.success_rate }}% hoàn thành</span>
+    </article>
+  </div>
+
+  <div class="ops-hero-actions">
+    <a class="btn ghost" href="/admin/system?live=1"><span>◉</span> Kiểm tra hệ thống</a>
+    <a class="btn primary" href="/admin/orders"><span>▤</span> Mở đơn hàng <i>→</i></a>
+  </div>
+</section>
+
+<section class="primary-kpis ui-enter ui-enter-2" aria-label="Chỉ số chính">
+  <article class="metric-card revenue metric-semantic neutral">
+    <div class="metric-card-top"><span class="metric-icon">↗</span><span class="metric-label">Doanh thu hôm nay</span><span class="metric-signal positive">LIVE</span></div>
+    <strong class="metric-value">{{ metrics.revenue_today|vnd }}</strong>
+    <div class="metric-footer"><span>7 ngày</span><b>{{ metrics.revenue_7d|vnd }}</b></div>
+  </article>
+  <article class="metric-card profit metric-semantic {{ 'negative' if metrics.profit_today < 0 else 'positive' }}">
+    <div class="metric-card-top"><span class="metric-icon">₫</span><span class="metric-label">Lợi nhuận ước tính</span><span class="metric-signal {{ 'risk' if metrics.profit_today < 0 else 'positive' }}">NET</span></div>
+    <strong class="metric-value {{ 'value-negative' if metrics.profit_today < 0 else 'value-positive' }}">{{ metrics.profit_today|vnd }}</strong>
+    <div class="metric-footer"><span>Nguồn</span><b>Đơn hoàn thành</b></div>
+  </article>
+  <article class="metric-card orders metric-semantic info">
+    <div class="metric-card-top"><span class="metric-icon">▤</span><span class="metric-label">Đơn hôm nay</span><span class="metric-signal">24H</span></div>
+    <strong class="metric-value">{{ metrics.orders_today }}</strong>
+    <div class="metric-footer"><span>Tỷ lệ hoàn thành</span><b class="{{ 'value-positive' if metrics.success_rate >= 80 else 'value-warning' }}">{{ metrics.success_rate }}%</b></div>
+  </article>
+  {% set attention_count = metrics.orders_pending + metrics.payment_attention %}
+  <article class="metric-card attention metric-semantic {{ 'negative' if attention_count else 'positive' }} {{ 'has-risk' if attention_count else '' }}">
+    <div class="metric-card-top"><span class="metric-icon">{{ '!' if attention_count else '✓' }}</span><span class="metric-label">Cần xử lý</span><span class="metric-signal {{ 'risk' if attention_count else 'positive' }}">{{ 'ACTION' if attention_count else 'CLEAR' }}</span></div>
+    <strong class="metric-value {{ 'value-negative' if attention_count else 'value-positive' }}">{{ attention_count }}</strong>
+    <div class="metric-footer"><span>Đơn + giao dịch</span><b class="{{ 'value-negative' if attention_count else 'value-positive' }}">{{ 'Cần xem ngay' if attention_count else 'Ổn định' }}</b></div>
+  </article>
+</section>
+
+<section class="ops-bento ui-enter ui-enter-3">
+  <article class="card ops-chart-card elevated-panel">
+    <div class="card-head clean-head">
+      <div><span class="card-eyebrow">PERFORMANCE</span><h3>Doanh thu 7 ngày</h3><p>Đơn hoàn thành theo từng ngày</p></div>
+      <div class="chart-summary"><span>Tổng 7 ngày</span><strong>{{ metrics.revenue_7d|vnd }}</strong></div>
+    </div>
+    <div class="chart chart-v10" id="revenueChart" data-series='{{ metrics.chart|tojson }}'></div>
+  </article>
+
+  <article class="card ops-alert-card elevated-panel">
+    <div class="card-head clean-head">
+      <div><span class="card-eyebrow">SMART INBOX</span><h3>Cần chú ý</h3><p>Chỉ hiển thị việc đáng hành động</p></div>
+      <span class="count-badge {{ 'zero' if not alerts else '' }}">{{ alerts|length }}</span>
+    </div>
+    <div class="alert-list refined-alerts">
+      {% for item in alerts %}
+      <a href="{{ item.href }}" class="alert-item {{ item.level }}">
+        <span class="alert-symbol">{{ '!' if item.level=='critical' else '↑' if item.level=='warning' else 'i' }}</span>
+        <div><b>{{ item.title }}</b><p>{{ item.text }}</p></div><i>→</i>
+      </a>
+      {% else %}
+      <div class="empty calm-empty"><span>✓</span><b>Mọi thứ đang ổn định</b><p>Không có cảnh báo cần xử lý ngay.</p></div>
+      {% endfor %}
+    </div>
+  </article>
+</section>
+
+<section class="secondary-metrics ui-enter ui-enter-4" aria-label="Chỉ số bổ sung">
+  <a href="/admin/customers" class="secondary-metric semantic-card info"><span class="secondary-icon cyan">◎</span><div><small>Khách hàng</small><strong>{{ metrics.users_total }}</strong><em class="{{ 'semantic-up' if metrics.users_new_today > 0 else '' }}">{% if metrics.users_new_today > 0 %}+{% endif %}{{ metrics.users_new_today }} hôm nay</em></div><i>→</i></a>
+  <a href="/admin/payments" class="secondary-metric semantic-card positive"><span class="secondary-icon green">+</span><div><small>Nạp hôm nay</small><strong class="value-positive">{{ metrics.topup_today|vnd }}</strong><em>Số dư: {{ metrics.total_balance|vnd }}</em></div><i>→</i></a>
+  <a href="/admin/products?risk=loss" class="secondary-metric semantic-card {{ 'negative' if (metrics.loss_products + metrics.low_margin_products) else 'positive' }}"><span class="secondary-icon red">↓</span><div><small>Sản phẩm rủi ro</small><strong class="{{ 'value-negative' if (metrics.loss_products + metrics.low_margin_products) else 'value-positive' }}">{{ metrics.loss_products + metrics.low_margin_products }}</strong><em class="{{ 'value-negative' if metrics.loss_products else '' }}">{{ metrics.loss_products }} đang lỗ</em></div><i>→</i></a>
+  <a href="/admin/products" class="secondary-metric semantic-card neutral"><span class="secondary-icon violet">◇</span><div><small>Sản phẩm đã lưu</small><strong>{{ metrics.products_total }}</strong><em>Database pricing</em></div><i>→</i></a>
+</section>
+
+<section class="card table-card recent-orders-v10 elevated-panel ui-enter ui-enter-5">
+  <div class="card-head clean-head table-title-row">
+    <div><span class="card-eyebrow">RECENT ACTIVITY</span><h3>Đơn gần đây</h3><p>Theo dõi vòng đời giao dịch mới nhất</p></div>
+    <a class="text-link pill-link" href="/admin/orders">Xem tất cả <span>→</span></a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Mã đơn</th><th>Khách hàng</th><th>Sản phẩm</th><th>Số tiền</th><th>Trạng thái</th><th>Thời gian</th></tr></thead>
+      <tbody>
+      {% for o in metrics.recent_orders %}
+      <tr>
+        <td><a class="mono-link" href="/admin/orders/{{ o.id }}">{{ o.order_code }}</a></td>
+        <td><div class="table-person"><span class="person-dot">{{ (o.full_name or o.username or 'K')[:1]|upper }}</span><div><b>{{ o.full_name or o.telegram_id }}</b><small>@{{ o.username or '—' }}</small></div></div></td>
+        <td class="truncate">{{ o.product_name }}</td>
+        <td class="money">{{ o.total_vnd|vnd }}</td>
+        <td><span class="status {{ o.status|lower }}">{{ o.status|status_label }}</span></td>
+        <td class="table-time">{{ o.created_at|dt }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6"><div class="table-empty">Chưa có đơn hàng.</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

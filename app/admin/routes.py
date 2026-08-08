@@ -34,6 +34,12 @@ from app.services.canboso_service import canboso_service
 from app.services.datammo_service import datammo_service
 from app.services.taikhoan_service import taikhoan_service
 from app.services.manager_bot_service import manager_bot_service
+from app.services.membership_gate import (
+    membership_gate_config,
+    normalize_chat_ref,
+    normalize_join_url,
+    verify_membership_chat,
+)
 from app.services.sepay_reconcile import reconcile_sepay_transactions, notify_topup_success
 from pricing import get_product_pricing
 
@@ -976,7 +982,85 @@ async def system(request: Request, live: int = 0) -> HTMLResponse:
             provider_status=catalog_service.provider_status,
             guard=repo.profit_guard_settings(),
             chat_retention=repo.chat_retention_settings(),
+            membership_gate=membership_gate_config(),
         ),
+    )
+
+
+@router.post("/admin/system/membership-gate")
+async def update_membership_gate(
+    request: Request,
+    enabled: str | None = Form(None),
+    chat_ref: str = Form(""),
+    join_url: str = Form(""),
+    label: str = Form(""),
+):
+    enabled_value = enabled is not None
+
+    try:
+        clean_ref = normalize_chat_ref(chat_ref) if str(chat_ref or "").strip() else ""
+        clean_url = normalize_join_url(join_url, chat_ref=clean_ref)
+    except ValueError as exc:
+        return _go("/admin/system", str(exc), error=True)
+
+    clean_label = " ".join(str(label or "").split()).strip()
+    resolved_chat_id = ""
+    resolved_title = ""
+
+    if enabled_value:
+        if not clean_ref:
+            return _go("/admin/system", "Hãy nhập kênh/nhóm cần tham gia.", error=True)
+        if not clean_url:
+            return _go(
+                "/admin/system",
+                "Kênh/nhóm riêng cần có Link tham gia. Hãy dán link mời Telegram.",
+                error=True,
+            )
+        try:
+            async with Bot(settings.bot_token) as bot:
+                verified = await verify_membership_chat(bot, clean_ref)
+        except ValueError as exc:
+            return _go("/admin/system", str(exc), error=True)
+
+        resolved_chat_id = str(verified["chat_id"])
+        resolved_title = str(verified.get("title") or "").strip()
+        if not clean_label:
+            clean_label = resolved_title or clean_ref
+    else:
+        current = membership_gate_config()
+        resolved_chat_id = str(current.get("chat_id") or "")
+        if not clean_label:
+            clean_label = str(current.get("label") or "").strip()
+
+    repo.set_setting("membership_gate_enabled", "1" if enabled_value else "0")
+    repo.set_setting("membership_gate_chat_ref", clean_ref)
+    repo.set_setting("membership_gate_chat_id", resolved_chat_id)
+    repo.set_setting("membership_gate_join_url", clean_url)
+    repo.set_setting("membership_gate_label", clean_label)
+
+    repo.audit(
+        "membership_gate.update",
+        (
+            f"{'Bật' if enabled_value else 'Tắt'} yêu cầu tham gia Telegram"
+            + (f" · {clean_label or clean_ref}" if (clean_label or clean_ref) else "")
+        ),
+        entity_type="setting",
+        entity_id="membership_gate",
+        metadata={
+            "enabled": enabled_value,
+            "chat_ref": clean_ref,
+            "chat_id": resolved_chat_id,
+            "join_url": clean_url,
+            "label": clean_label,
+            "verified_title": resolved_title,
+        },
+        ip_address=client_ip(request),
+    )
+    return _go(
+        "/admin/system",
+        "Đã bật yêu cầu tham gia Telegram và xác minh quyền Admin của bot."
+        if enabled_value
+        else "Đã tắt yêu cầu tham gia Telegram.",
     )
 
 

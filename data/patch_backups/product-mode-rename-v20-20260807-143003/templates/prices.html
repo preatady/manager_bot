@@ -1,0 +1,338 @@
+{% extends "admin/base.html" %}
+
+{% block body_class %}pricing-page{% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="/static/pricing-operations-v14.css?v=14.0">
+{% endblock %}
+
+{% block content %}
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-bag" viewBox="0 0 24 24"><path d="M6 8h12l-1 12H7L6 8Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 9V6a3 3 0 0 1 6 0v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="m12 3 8 4.5-8 4.5-8-4.5L12 3Z" fill="currentColor" opacity=".9"/><path d="M4 8v8.5L12 21v-9L4 8Zm16 0-8 4v9l8-4.5V8Z" fill="currentColor" opacity=".65"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor"/><path d="m8 12 2.4 2.5L16.5 9" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M13.6 2.5c.4 4.1-2.8 5.1-1.9 8.1.4 1.3 1.5 1.8 2.5 1.4 2-.8 2-3.2 1.5-4.8 3 2.2 4.7 5.2 3.7 8.4C18.3 19 15.4 21 12 21c-4.4 0-7.6-3.1-7.3-7.1.2-3.2 2.2-5.1 4.2-7 .1 2.3.9 3.6 2 3.2 1.7-.6.3-4.6 2.7-7.6Z" fill="currentColor"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2.8 20h18.4L12 3Z" fill="currentColor"/><path d="M12 8v5" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16.3" r="1.1" fill="#fff"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M18.5 9A7 7 0 0 0 6 7l-2 2M5.5 15A7 7 0 0 0 18 17l2-2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-mega" viewBox="0 0 24 24"><path d="M4 13v-2l11-4v10L4 13Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m7 14 1 5h3l-1.5-5M18 9c1 1 1 5 0 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 18v2h14v-2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="m5 16-.6 3.6L8 19l10-10-3-3L5 16Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.5 6 .9-4.4 4.2 1 6-5.3-2.9-5.3 2.9 1-6-4.4-4.2 6-.9L12 3Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m14 7-5 5 5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m10 7 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 3v4m8-4v4M4 9h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.4 4.1L17.5 8.5l-4.1 1.4L12 14l-1.4-4.1-4.1-1.4 4.1-1.4L12 3z"/><path d="M18.5 14l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13l-7 7-9-9V4h7l9 9z"/><circle cx="8.5" cy="8.5" r="1.5"/></symbol></svg>
+
+<section class="pricing-hero">
+  <div class="pricing-hero-copy">
+    <span class="pricing-kicker">PRICING OPERATIONS</span>
+    <h2>Pricing Studio</h2>
+    <p>Điều hành giá vốn, giá bán, lợi nhuận và quảng cáo trong một workspace thống nhất.</p>
+    <div class="provider-strip" aria-label="Trạng thái nguồn hàng">
+      {% for provider_key, provider in provider_status.items() %}
+      <span class="provider-state {% if not provider.configured %}is-off{% elif not provider.ok %}is-warn{% else %}is-online{% endif %}" title="{{ provider.error or '' }}">
+        <i></i><b>{{ provider.label }}</b><em>{% if not provider.configured %}Chưa kết nối{% elif not provider.ok %}Có lỗi{% else %}Online{% endif %}</em>
+      </span>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="pricing-hero-actions">
+    <span class="currency-chip">VND</span>
+    <form method="post" action="/refresh"><button class="btn pricing-secondary" type="submit"><svg width="16" height="16"><use href="#i-sync"/></svg>Đồng bộ nguồn</button></form>
+    <a class="btn pricing-secondary" href="/admin/content">Nội dung Bot</a>
+    <button class="btn primary pricing-broadcast" id="globalBroadcastBtn" type="button"><svg width="16" height="16"><use href="#i-mega"/></svg>Gửi tin users</button>
+  </div>
+</section>
+
+<section class="pricing-kpis" aria-label="Tổng quan Pricing Studio">
+  <article class="pricing-kpi"><span class="pricing-kpi-icon tone-violet"><svg width="20" height="20"><use href="#i-box"/></svg></span><div><span>Tổng sản phẩm</span><strong>{{ stats.total }}</strong><small>Sản phẩm trong catalog</small></div></article>
+  <article class="pricing-kpi"><span class="pricing-kpi-icon tone-green"><svg width="20" height="20"><use href="#i-check"/></svg></span><div><span>Còn hàng</span><strong>{{ stats.in_stock }}</strong><small>Có thể bán ngay</small></div></article>
+  <article class="pricing-kpi"><span class="pricing-kpi-icon tone-amber"><svg width="20" height="20"><use href="#i-flame"/></svg></span><div><span>Nổi bật</span><strong>{{ stats.featured }}</strong><small>Đang được ưu tiên</small></div></article>
+  <article class="pricing-kpi"><span class="pricing-kpi-icon tone-red"><svg width="20" height="20"><use href="#i-alert"/></svg></span><div><span>Cảnh báo lỗ</span><strong>{{ stats.loss }}</strong><small>Cần kiểm tra biên lợi nhuận</small></div></article>
+</section>
+
+<div class="pricing-workspace" id="workspace">
+  <main class="pricing-main">
+    <section class="pricing-board">
+      <div class="pricing-board-head">
+        <div><span class="pricing-board-kicker">CATALOG</span><h3>Bảng điều hành giá</h3><p>Tìm, lọc và cập nhật giá mà không rời khỏi danh sách sản phẩm.</p></div>
+        <a class="pricing-export" href="/export.xlsx"><svg width="16" height="16"><use href="#i-download"/></svg>Xuất Excel</a>
+      </div>
+
+      <div class="filterbar">
+        <div class="search-wrap"><input id="searchInput" class="field-control" placeholder="Tìm tên sản phẩm..."><svg width="16" height="16"><use href="#i-search"/></svg></div>
+        <div class="brand-smart" id="brandSmart">
+          <button class="brand-trigger" id="brandTrigger" type="button" aria-expanded="false"><span class="brand-trigger-left"><svg width="15" height="15"><use href="#i-tag"/></svg><span id="brandTriggerText">Tất cả hãng</span></span><span class="brand-caret">⌄</span></button>
+          <div class="brand-panel" id="brandPanel"><div class="brand-panel-search"><svg width="14" height="14"><use href="#i-search"/></svg><input id="brandOptionSearch" type="text" placeholder="Tìm hãng..."></div><div class="brand-option-list" id="brandOptionList"></div></div>
+          <input type="hidden" id="brandFilter" value="all">
+        </div>
+        <select id="sourceFilter" class="field-control">
+          <option value="all">Tất cả nguồn</option>
+          <option value="taikhoan">taikhoan.app</option>
+          <option value="canboso">CanBoSo</option>
+          <option value="datammo">DataMmo</option>
+        </select>
+        <select id="stockFilter" class="field-control"><option value="all">Tất cả kho</option><option value="in">Còn hàng</option><option value="low">Sắp hết</option><option value="out">Hết hàng</option></select>
+        <select id="modeFilter" class="field-control"><option value="all">Tất cả chế độ giá</option><option value="smart_auto">Smart Auto</option><option value="fixed_profit">Cộng giá trị</option><option value="percent">Cộng phần trăm</option><option value="manual">Giá cố định</option><option value="marketing_999">Marketing .999</option></select>
+        <select id="sortFilter" class="field-control"><option value="newest">Mới nhất</option><option value="name">Tên A–Z</option><option value="cost_asc">Giá vốn tăng</option><option value="cost_desc">Giá vốn giảm</option><option value="price_asc">Giá bán tăng</option><option value="price_desc">Giá bán giảm</option><option value="stock_asc">Kho tăng</option><option value="stock_desc">Kho giảm</option></select>
+      </div>
+
+      <div class="bulkbar">
+        <div class="bulk-selected"><input id="selectPage" class="check" type="checkbox"><span>Đã chọn <strong id="selectedCount">0</strong> sản phẩm</span></div>
+        <div class="bulk-actions">
+          <button class="bulk-btn smart" data-bulk="smart_auto" disabled><svg width="14" height="14"><use href="#i-spark"/></svg>Smart Auto</button>
+          <button class="bulk-btn fixed" data-bulk="fixed_profit" disabled><svg width="14" height="14"><use href="#i-plus"/></svg>+ Giá trị</button>
+          <button class="bulk-btn percent" data-bulk="percent" disabled><span>%</span>Phần trăm</button>
+          <button class="bulk-btn manual" data-bulk="manual" disabled><svg width="14" height="14"><use href="#i-tag"/></svg>Giá cố định</button>
+          <button class="bulk-btn marketing" data-bulk="marketing_999" disabled><span>.999</span>Marketing</button>
+          <button class="bulk-btn marketing-all" id="bulkAll999" type="button"><span>.999</span>Toàn bộ</button>
+        </div>
+        <button class="clear-select" id="clearSelection" type="button">Xóa chọn</button>
+      </div>
+
+      <div class="table-scroll" id="tableScroll">
+        <div class="table-head"><div><input id="checkAll" class="check" type="checkbox"></div><div>Sản phẩm</div><div>Giá vốn</div><div>Thiết lập giá</div><div>Giá bán</div><div>Lợi nhuận</div><div>Kho</div><div>Trạng thái</div><div>Thao tác</div></div>
+        <div id="rows">
+        {% for product in products %}
+          {% set lower_name = product.name|lower %}
+          {% if 'chatgpt' in lower_name or 'chat gpt' in lower_name or 'openai' in lower_name %}{% set brand_class='chatgpt' %}{% set brand_mark='GPT' %}{% set brand_label='ChatGPT' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://chatgpt.com' %}{% set cat='AI Tools' %}
+          {% elif 'claude' in lower_name or 'anthropic' in lower_name %}{% set brand_class='claude' %}{% set brand_mark='CL' %}{% set brand_label='Claude' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://claude.ai' %}{% set cat='AI Tools' %}
+          {% elif 'gemini' in lower_name or 'google ai' in lower_name %}{% set brand_class='gemini' %}{% set brand_mark='GM' %}{% set brand_label='Gemini' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://gemini.google.com' %}{% set cat='AI Tools' %}
+          {% elif 'perplexity' in lower_name %}{% set brand_class='perplexity' %}{% set brand_mark='PX' %}{% set brand_label='Perplexity' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://perplexity.ai' %}{% set cat='AI Tools' %}
+          {% elif 'openart' in lower_name %}{% set brand_class='openart' %}{% set brand_mark='OA' %}{% set brand_label='OpenArt' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://openart.ai' %}{% set cat='AI Tools' %}
+          {% elif 'suno' in lower_name %}{% set brand_class='suno' %}{% set brand_mark='SU' %}{% set brand_label='Suno' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://suno.com' %}{% set cat='AI Tools' %}
+          {% elif 'cursor' in lower_name %}{% set brand_class='cursor' %}{% set brand_mark='CU' %}{% set brand_label='Cursor' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://cursor.com' %}{% set cat='AI Tools' %}
+          {% elif 'capcut' in lower_name %}{% set brand_class='capcut' %}{% set brand_mark='CC' %}{% set brand_label='CapCut' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://capcut.com' %}{% set cat='Ứng dụng' %}
+          {% elif 'adobe' in lower_name or 'creative cloud' in lower_name %}{% set brand_class='adobe' %}{% set brand_mark='AD' %}{% set brand_label='Adobe' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://adobe.com' %}{% set cat='Ứng dụng' %}
+          {% elif 'discord' in lower_name %}{% set brand_class='discord' %}{% set brand_mark='DS' %}{% set brand_label='Discord' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://discord.com' %}{% set cat='Ứng dụng' %}
+          {% elif 'canva' in lower_name %}{% set brand_class='canva' %}{% set brand_mark='CV' %}{% set brand_label='Canva' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://canva.com' %}{% set cat='Ứng dụng' %}
+          {% elif 'telegram' in lower_name %}{% set brand_class='telegram' %}{% set brand_mark='TG' %}{% set brand_label='Telegram' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://telegram.org' %}{% set cat='Ứng dụng' %}
+          {% elif 'duolingo' in lower_name %}{% set brand_class='duolingo' %}{% set brand_mark='DU' %}{% set brand_label='Duolingo' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://duolingo.com' %}{% set cat='Ứng dụng' %}
+          {% elif 'netflix' in lower_name %}{% set brand_class='netflix' %}{% set brand_mark='N' %}{% set brand_label='Netflix' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://netflix.com' %}{% set cat='Giải trí' %}
+          {% elif 'youtube' in lower_name %}{% set brand_class='youtube' %}{% set brand_mark='YT' %}{% set brand_label='YouTube' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://youtube.com' %}{% set cat='Giải trí' %}
+          {% elif 'spotify' in lower_name %}{% set brand_class='spotify' %}{% set brand_mark='SP' %}{% set brand_label='Spotify' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://spotify.com' %}{% set cat='Giải trí' %}
+          {% elif 'github' in lower_name %}{% set brand_class='github' %}{% set brand_mark='GH' %}{% set brand_label='GitHub' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://github.com' %}{% set cat='Developer' %}
+          {% elif 'microsoft' in lower_name or 'office' in lower_name or '365' in lower_name %}{% set brand_class='microsoft' %}{% set brand_mark='MS' %}{% set brand_label='Microsoft' %}{% set brand_logo='https://www.google.com/s2/favicons?sz=128&domain_url=https://microsoft.com' %}{% set cat='Ứng dụng' %}
+          {% else %}{% set brand_class='other' %}{% set brand_mark=product.logo_text %}{% set brand_label='Khác' %}{% set brand_logo='' %}{% set cat=product.brand_name %}{% endif %}
+          {% if product.pricing_mode == 'smart_auto' %}{% set price_label='Smart Auto' %}
+          {% elif product.pricing_mode == 'percent' %}{% set price_label='+' ~ ('%.0f'|format(product.configured_percent or 0)) ~ '%' %}
+          {% elif product.pricing_mode == 'fixed_profit' %}{% set price_label='+' ~ '{:,}'.format(product.fixed_profit_vnd or 0).replace(',', '.') ~ 'đ' %}
+          {% elif product.pricing_mode == 'marketing_999' %}{% set price_label='Marketing .999' %}
+          {% else %}{% set price_label='Giá cố định' %}{% endif %}
+          <div class="product-row" data-index="{{ loop.index0 }}" data-name="{{ product.name|lower }}" data-stock="{{ product.available }}" data-mode="{{ product.pricing_mode }}" data-cost="{{ product.source_vnd }}" data-price="{{ product.effective_vnd }}" data-brand="{{ brand_class }}" data-brand-label="{{ brand_label }}" data-provider="{{ product.provider }}">
+            <div><input class="check row-check" type="checkbox" value="{{ product.id }}"></div>
+            <div class="product-cell"><div class="brand-icon {{ brand_class }}" data-fallback="{{ brand_mark }}">{% if brand_logo %}<img class="brand-logo" src="{{ brand_logo }}" alt="{{ cat }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.classList.add('logo-error')">{% endif %}<span class="brand-fallback"{% if not brand_logo %} style="display:block"{% endif %}>{{ brand_mark }}</span></div><div class="product-info"><div class="product-name" title="{{ product.name }}">{{ product.name }}</div><div class="badges"><span class="badge provider-badge {{ product.provider }}">{{ product.provider_label }}</span><span class="badge brand-badge">{{ brand_label }}</span>{% if cat != brand_label %}<span class="badge">{{ cat }}</span>{% endif %}{% if product.featured %}<span class="badge hot">Hot</span>{% endif %}</div></div></div>
+            <div class="cost-price"><div class="money-main">{{ '{:,}'.format(product.source_vnd).replace(',', '.') }}đ</div><div class="money-sub">≈ {{ '%.2f'|format(product.source_usd) }} USD</div></div>
+            <div><button class="pricing-trigger" type="button" data-product-id="{{ product.id }}" data-mode="{{ product.pricing_mode }}" data-value="{{ product.mode_value or '' }}"><span class="{% if product.pricing_mode != 'smart_auto' %}blue{% endif %}">{{ price_label }}</span><span>⌄</span></button><div class="pricing-helper">{% if product.pricing_mode == 'smart_auto' %}+{{ '{:,}'.format(product.profit_vnd if product.profit_vnd > 0 else 0).replace(',', '.') }}đ / min {{ '%.0f'|format(product.margin_percent if product.margin_percent > 0 else 0) }}%{% elif product.pricing_mode == 'fixed_profit' %}Tối thiểu +{{ '{:,}'.format(product.fixed_profit_vnd or 0).replace(',', '.') }}đ{% elif product.pricing_mode == 'percent' %}+{{ '%.1f'|format(product.configured_percent or 0) }}% trên vốn{% elif product.pricing_mode == 'marketing_999' %}Smart Auto → đuôi .999{% else %}Giá bán cố định{% endif %}</div></div>
+            <div class="sale-price"><div class="edit-price"><div><div class="money-main">{{ '{:,}'.format(product.effective_vnd).replace(',', '.') }}đ</div><div class="money-sub">≈ {{ '%.2f'|format(product.effective_vnd / usd_to_vnd_rate) }} USD</div></div><button class="edit-mini pricing-trigger-edit" type="button" data-tooltip="Sửa giá bán" aria-label="Sửa giá bán" data-product-id="{{ product.id }}" data-mode="manual" data-value="{{ product.effective_vnd }}"><svg width="13" height="13"><use href="#i-edit"/></svg></button></div></div>
+            <div class="profit-price"><div class="profit {% if product.is_loss %}loss{% endif %}">{% if product.profit_vnd >= 0 %}+{% endif %}{{ '{:,}'.format(product.profit_vnd).replace(',', '.') }}đ</div><div class="money-sub">{{ '%.1f'|format(product.profit_percent) }}%</div></div>
+            <div class="stock-number">{{ product.available }}</div>
+            <div>{% if product.available <= 0 %}<span class="status-pill out">Hết hàng</span>{% elif product.available <= 5 %}<span class="status-pill low">Sắp hết</span>{% else %}<span class="status-pill ok">Còn hàng</span>{% endif %}</div>
+            <div class="actions">
+              <form method="post" action="/products/{{ product.id }}/feature-toggle"><input type="hidden" name="featured" value="{% if product.featured %}0{% else %}1{% endif %}"><button class="icon-btn star {% if product.featured %}on{% endif %}" type="submit" title="Ghim hot" data-tooltip="Ghim nổi bật" aria-label="Ghim sản phẩm nổi bật"><svg width="16" height="16"><use href="#i-star"/></svg></button></form>
+              <button class="icon-btn promote promo-btn" type="button" title="Quảng cáo" data-tooltip="Soạn quảng cáo" aria-label="Soạn quảng cáo cho sản phẩm" data-id="{{ product.id }}" data-name="{{ product.name }}" data-price="{{ product.effective_vnd }}" data-stock="{{ product.available }}" data-brand="{{ brand_class }}" data-brand-label="{{ brand_label }}" data-mark="{{ brand_mark }}" data-logo="{{ brand_logo }}"><svg width="16" height="16"><use href="#i-mega"/></svg></button>
+              <button class="icon-btn more" type="button" title="Tùy chọn" data-tooltip="Tùy chọn" aria-label="Tùy chọn sản phẩm"><svg width="16" height="16"><use href="#i-more"/></svg></button>
+            </div>
+          </div>
+        {% endfor %}
+        </div>
+        <div class="empty-state" id="emptyState"><strong>Không tìm thấy sản phẩm phù hợp</strong><span>Thử đổi từ khóa, hãng hoặc bộ lọc.</span></div>
+      </div>
+      <div class="scroll-summary"><div><strong id="totalText">{{ stats.total }}</strong> sản phẩm phù hợp</div><div class="scroll-tip"><span class="scroll-dot"></span>Kéo xuống để xem toàn bộ danh sách</div></div>
+    </section>
+  </main>
+
+    <aside class="drawer pricing-sidepanel" id="drawer">
+      <div class="drawer-head pricing-panel-head">
+        <div class="pricing-panel-title-wrap"><span class="panel-kicker">BROADCAST WORKSPACE</span><div class="drawer-title" id="drawerTitle">Quảng cáo sản phẩm</div></div>
+        <div class="pricing-panel-head-actions"><span class="composer-status"><i></i>Đang soạn</span><button class="drawer-close" id="closeDrawer" type="button" aria-label="Đóng panel">✕</button></div>
+      </div>
+      <div class="drawer-body">
+        <form id="broadcastForm" method="post" action="/broadcast/product">
+          <input type="hidden" name="product_id" id="dProductId"><input type="hidden" name="product_name" id="dProductName"><input type="hidden" name="sale_price_vnd" id="dProductPrice"><input type="hidden" name="available" id="dProductStock">
+
+          <section class="promo-section promo-product-section">
+            <div class="drawer-product" id="productSummary"><div class="brand-icon chatgpt" id="dBrandIcon"><img class="brand-logo" id="dBrandLogo" alt="Logo sản phẩm" style="display:none"><span class="brand-fallback" id="dBrandFallback" style="display:block">MM</span></div><div><div class="drawer-pname" id="dNameView">Sản phẩm</div><div class="drawer-meta"><span>Giá bán <b id="dPriceView">0đ</b></span><span>Kho <b id="dStockView">0 sản phẩm</b></span></div></div></div>
+            <div class="promo-quick-meta" id="promoQuickMeta"><label><span><b>+</b> Số lượng vừa thêm</span><input id="addedQtyInput" type="number" min="0" value="0"></label><div>Chỉ dùng để tạo nội dung quảng cáo thủ công.</div></div>
+          </section>
+
+          <section class="promo-section">
+            <div class="promo-section-heading"><div><span class="promo-step">01</span><div><b>Nội dung tin nhắn</b><small>Soạn một lần, tự dịch theo tùy chọn.</small></div></div></div>
+            <div class="tabs"><button class="tab active" data-tab="vi" type="button">Tiếng Việt</button><button class="tab" data-tab="en" type="button">English</button><button class="tab" data-tab="zh" type="button">中文</button></div>
+            <div class="message-box"><textarea class="message-text active" name="message_vi" id="msgVi" data-lang="vi" maxlength="1000"></textarea><textarea class="message-text" name="message_en" id="msgEn" data-lang="en" maxlength="1000"></textarea><textarea class="message-text" name="message_zh" id="msgZh" data-lang="zh" maxlength="1000"></textarea><div class="counter"><span id="charCount">0</span>/1000</div></div>
+            <label class="input-label">Nhãn nút mua <span class="field-hint">Giá được tự động thêm</span></label><input class="drawer-input" id="ctaInput" name="cta_text" value="Mua Ngay" maxlength="28"><div class="cta-preview"><span id="ctaPreview">🛒 Mua Ngay • 0đ</span><small><span id="ctaCount">8</span>/28</small></div>
+          </section>
+
+          <section class="promo-section promo-audience-section">
+            <div class="promo-section-heading"><div><span class="promo-step">02</span><div><b>Đối tượng gửi</b><small>Chọn phạm vi để hạn chế gửi dư thừa.</small></div></div></div>
+            <label class="radio-row"><input type="radio" name="audience" value="all" checked><span><b>Tất cả người dùng</b><small>Phủ toàn bộ tệp đủ điều kiện</small></span></label>
+            <label class="radio-row"><input type="radio" name="audience" value="active"><span><b>Người dùng đã tương tác</b><small>Ưu tiên tệp còn hoạt động</small></span></label>
+            <select class="drawer-select audience-select" name="active_days"><option value="30">30 ngày gần nhất</option><option value="7">7 ngày gần nhất</option><option value="90">90 ngày gần nhất</option></select>
+          </section>
+
+          <section class="promo-section promo-options-section">
+            <div class="promo-section-heading"><div><span class="promo-step">03</span><div><b>Tùy chọn gửi</b><small>Thiết lập an toàn trước khi broadcast.</small></div></div></div>
+            <label class="check-row"><input type="checkbox" name="auto_translate" checked><span><b>Tự dịch nội dung</b><small>Theo ngôn ngữ của từng người dùng</small></span></label>
+            <label class="check-row"><input type="checkbox" name="started_only" checked><span><b>Chỉ user đã /start</b><small>Tránh gửi tới tài khoản chưa khởi tạo bot</small></span></label>
+          </section>
+
+          <div class="drawer-actions promo-send-actions"><button class="btn" type="submit" formaction="/broadcast/product/test" id="testBtn">Gửi test</button><button class="btn primary" type="submit" id="sendAllBtn"><svg width="16" height="16"><use href="#i-mega"/></svg>Gửi tất cả</button></div>
+          <button class="schedule promo-automation-toggle" id="autoToggleBtn" type="button"><svg width="15" height="15" style="display:inline-block;vertical-align:-3px;margin-right:7px"><use href="#i-calendar"/></svg><span><b>Tự động gửi theo điều kiện</b><small>Cấu hình rule tồn kho và cooldown</small></span><i>→</i></button>
+          <div class="auto-panel" id="autoPanel">
+            <div class="auto-head"><div><div class="auto-title">Tự động quảng cáo</div><div class="auto-sub">Khi điều kiện đúng, server chờ số phút bạn đặt rồi mới gửi. Kiểm tra tồn kho khoảng mỗi 60 giây.</div></div><label class="auto-switch"><input type="checkbox" id="autoEnabled"> Bật</label></div>
+            <div class="auto-grid">
+              <label class="auto-field">Điều kiện<select id="autoCondition"><option value="stock_increase">Kho vừa tăng</option><option value="stock_gte">Kho ≥ mức đặt</option></select></label>
+              <label class="auto-field" id="autoThresholdField">Mức tồn kho<input id="autoThreshold" type="number" min="1" value="5"></label>
+              <label class="auto-field">Gửi sau (phút)<input id="autoDelay" type="number" min="0" value="0"></label>
+              <label class="auto-field">Chống gửi lặp (phút)<input id="autoCooldown" type="number" min="0" value="180"></label>
+            </div>
+            <div class="auto-actions"><button class="btn primary" type="button" id="saveAutoRuleBtn">Lưu tự động</button><button class="btn" type="button" id="disableAutoRuleBtn">Tắt rule</button></div>
+            <div class="auto-status" id="autoRuleStatus">Chưa cấu hình cho sản phẩm này.</div>
+          </div>
+        </form>
+      </div>
+    </aside>
+</div>
+
+<div class="pricing-popover" id="pricingPopover">
+  <div class="popover-title">Thiết lập giá</div>
+  <form id="pricingForm" method="post">
+    <div class="popover-grid">
+      <label>Chế độ giá<select class="field-control" id="popMode" name="pricing_mode"><option value="smart_auto">Smart Auto</option><option value="fixed_profit">Cộng giá trị</option><option value="percent">Cộng phần trăm</option><option value="manual">Giá cố định</option><option value="marketing_999">Giá marketing .999</option></select></label>
+      <label id="popValueLabel">Giá trị<input class="field-control" id="popValue" name="pricing_value" placeholder="Ví dụ 20000"></label>
+    </div>
+    <div class="popover-actions"><button class="btn" type="button" id="cancelPricing">Hủy</button><button class="btn primary" type="submit">Áp dụng</button></div>
+  </form>
+</div>
+
+<div class="ui-toast-stack" id="uiToastStack"></div>
+<div class="ui-dialog-backdrop" id="uiDialogBackdrop">
+  <div class="ui-dialog" role="dialog" aria-modal="true">
+    <div class="ui-dialog-badge" id="uiDialogBadge">✦</div>
+    <h3 id="uiDialogTitle">Xác nhận</h3>
+    <p id="uiDialogMessage"></p>
+    <input class="ui-dialog-input" id="uiDialogInput" style="display:none">
+    <div class="ui-dialog-actions"><button class="btn" type="button" id="uiDialogCancel">Hủy</button><button class="btn primary ui-dialog-confirm" type="button" id="uiDialogConfirm">Xác nhận</button></div>
+  </div>
+</div>
+
+<form id="bulkForm" method="post" action="/prices/bulk" style="display:none"><input name="product_ids" id="bulkIds"><input name="pricing_mode" id="bulkMode"><input name="pricing_value" id="bulkValue"></form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const allRows=[...document.querySelectorAll('.product-row')];
+  const selected=new Set();
+  const searchInput=document.getElementById('searchInput'),brandFilter=document.getElementById('brandFilter'),brandSmart=document.getElementById('brandSmart'),brandTrigger=document.getElementById('brandTrigger'),brandTriggerText=document.getElementById('brandTriggerText'),brandPanel=document.getElementById('brandPanel'),brandOptionSearch=document.getElementById('brandOptionSearch'),brandOptionList=document.getElementById('brandOptionList'),sourceFilter=document.getElementById('sourceFilter'),stockFilter=document.getElementById('stockFilter'),modeFilter=document.getElementById('modeFilter'),sortFilter=document.getElementById('sortFilter'),tableScroll=document.getElementById('tableScroll');
+
+  const toastStack=document.getElementById('uiToastStack');
+  function showToast(message,type='success',title='Hoàn thành'){
+    const item=document.createElement('div');item.className=`ui-toast-item ${type}`;
+    item.innerHTML=`<div class="ui-toast-icon">${type==='success'?'✓':'!'}</div><div><div class="ui-toast-title">${title}</div><div class="ui-toast-text"></div></div>`;
+    item.querySelector('.ui-toast-text').textContent=message;toastStack.appendChild(item);
+    setTimeout(()=>{item.style.opacity='0';item.style.transform='translateY(-6px)';setTimeout(()=>item.remove(),220)},3600);
+  }
+
+  const dialogBackdrop=document.getElementById('uiDialogBackdrop'),dialogTitle=document.getElementById('uiDialogTitle'),dialogMessage=document.getElementById('uiDialogMessage'),dialogInput=document.getElementById('uiDialogInput'),dialogConfirm=document.getElementById('uiDialogConfirm'),dialogCancel=document.getElementById('uiDialogCancel'),dialogBadge=document.getElementById('uiDialogBadge');
+  let dialogResolve=null;
+  function cuteDialog({title='Xác nhận',message='',input=false,placeholder='',value='',confirmText='Xác nhận',danger=false,badge='✦'}={}){
+    return new Promise(resolve=>{dialogResolve=resolve;dialogTitle.textContent=title;dialogMessage.textContent=message;dialogBadge.textContent=badge;dialogInput.style.display=input?'block':'none';dialogInput.placeholder=placeholder;dialogInput.value=value;dialogConfirm.textContent=confirmText;dialogConfirm.classList.toggle('danger',danger);dialogBackdrop.classList.add('open');setTimeout(()=>input?dialogInput.focus():dialogConfirm.focus(),30)});
+  }
+  function closeDialog(result){dialogBackdrop.classList.remove('open');if(dialogResolve){const fn=dialogResolve;dialogResolve=null;fn(result)}}
+  dialogCancel.onclick=()=>closeDialog(null);dialogConfirm.onclick=()=>closeDialog(dialogInput.style.display==='none'?true:dialogInput.value.trim());dialogBackdrop.addEventListener('click',e=>{if(e.target===dialogBackdrop)closeDialog(null)});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&dialogBackdrop.classList.contains('open'))closeDialog(null)});
+
+  async function apiPost(url,formData){
+    const res=await fetch(url,{method:'POST',body:formData,headers:{'X-Requested-With':'XMLHttpRequest','Accept':'application/json'}});
+    const raw=await res.text();
+    let data={};
+    try{data=raw?JSON.parse(raw):{}}catch{}
+    if(!res.ok||data.success===false){
+      let detail=data.message||data.detail||raw||'Thao tác thất bại.';
+      if(Array.isArray(detail)){detail=detail.map(item=>item?.msg||JSON.stringify(item)).join(' · ')}
+      else if(typeof detail==='object'){detail=JSON.stringify(detail)}
+      throw new Error(String(detail));
+    }
+    return data;
+  }
+  function setButtonBusy(btn,busy,label='Đang xử lý...'){if(!btn)return;if(busy){btn.dataset.oldHtml=btn.innerHTML;btn.disabled=true;btn.textContent=label}else{btn.disabled=false;if(btn.dataset.oldHtml){btn.innerHTML=btn.dataset.oldHtml;delete btn.dataset.oldHtml}}}
+
+  const brandLabels=[...new Set(allRows.map(r=>r.dataset.brandLabel).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));
+  function brandCount(label){return label==='all'?allRows.length:allRows.filter(r=>r.dataset.brandLabel===label).length}
+  function buildBrandOptions(query=''){
+    const q=query.toLowerCase().trim();brandOptionList.innerHTML='';
+    const options=['all',...brandLabels].filter(label=>label==='all'||!q||label.toLowerCase().includes(q));
+    options.forEach(label=>{const btn=document.createElement('button');btn.type='button';btn.className='brand-option'+(brandFilter.value===label?' active':'');btn.dataset.value=label;btn.innerHTML=`<span>${label==='all'?'Tất cả hãng':label}</span><span class="count">${brandCount(label)}</span>`;btn.onclick=()=>{brandFilter.value=label;brandTriggerText.textContent=label==='all'?'Tất cả hãng':label;brandSmart.classList.remove('open');brandTrigger.setAttribute('aria-expanded','false');brandOptionSearch.value='';buildBrandOptions();renderRows()};brandOptionList.appendChild(btn)});
+  }
+  brandTrigger.onclick=e=>{e.stopPropagation();brandSmart.classList.toggle('open');brandTrigger.setAttribute('aria-expanded',brandSmart.classList.contains('open')?'true':'false');if(brandSmart.classList.contains('open')){brandOptionSearch.focus();buildBrandOptions()}};
+  brandPanel.addEventListener('click',e=>e.stopPropagation());brandOptionSearch.addEventListener('input',()=>buildBrandOptions(brandOptionSearch.value));document.addEventListener('click',()=>{brandSmart.classList.remove('open');brandTrigger.setAttribute('aria-expanded','false')});buildBrandOptions();
+  function filteredRows(){const q=searchInput.value.toLowerCase().trim(),selectedBrand=brandFilter.value,selectedSource=sourceFilter.value;let arr=allRows.filter(row=>{const st=Number(row.dataset.stock),md=row.dataset.mode,brand=(row.dataset.brandLabel||''),provider=(row.dataset.provider||'taikhoan');let ok=(!q||row.dataset.name.includes(q))&&(selectedBrand==='all'||brand===selectedBrand)&&(selectedSource==='all'||provider===selectedSource);if(stockFilter.value==='in')ok=ok&&st>0;if(stockFilter.value==='low')ok=ok&&st>0&&st<=5;if(stockFilter.value==='out')ok=ok&&st<=0;if(modeFilter.value!=='all')ok=ok&&md===modeFilter.value;return ok});arr.sort((a,b)=>{const x=sortFilter.value;if(x==='name')return a.dataset.name.localeCompare(b.dataset.name,'vi');if(x==='cost_asc')return +a.dataset.cost-+b.dataset.cost;if(x==='cost_desc')return +b.dataset.cost-+a.dataset.cost;if(x==='price_asc')return +a.dataset.price-+b.dataset.price;if(x==='price_desc')return +b.dataset.price-+a.dataset.price;if(x==='stock_asc')return +a.dataset.stock-+b.dataset.stock;if(x==='stock_desc')return +b.dataset.stock-+a.dataset.stock;return +a.dataset.index-+b.dataset.index});return arr}
+  function renderRows(){const rows=filteredRows();allRows.forEach(r=>r.style.display='none');rows.forEach(r=>r.style.display='grid');document.getElementById('totalText').textContent=rows.length;document.getElementById('emptyState').classList.toggle('show',rows.length===0);if(tableScroll)tableScroll.scrollTop=0}
+  searchInput.addEventListener('input',renderRows);[sourceFilter,stockFilter,modeFilter,sortFilter].forEach(el=>el.addEventListener('change',renderRows));renderRows();
+
+  function syncSelection(){document.getElementById('selectedCount').textContent=selected.size;document.querySelectorAll('.bulk-btn[data-bulk]').forEach(b=>b.disabled=selected.size===0);document.getElementById('bulkIds').value=[...selected].join(',')}
+  document.querySelectorAll('.row-check').forEach(c=>c.addEventListener('change',()=>{c.checked?selected.add(c.value):selected.delete(c.value);syncSelection()}));
+  document.getElementById('selectPage').addEventListener('change',e=>{filteredRows().forEach(row=>{const c=row.querySelector('.row-check');c.checked=e.target.checked;c.checked?selected.add(c.value):selected.delete(c.value)});syncSelection()});
+  document.getElementById('checkAll').addEventListener('change',e=>{document.getElementById('selectPage').checked=e.target.checked;document.getElementById('selectPage').dispatchEvent(new Event('change'))});
+  document.getElementById('clearSelection').onclick=()=>{selected.clear();document.querySelectorAll('.row-check,#selectPage,#checkAll').forEach(c=>c.checked=false);syncSelection()};syncSelection();
+
+  const bulkForm=document.getElementById('bulkForm');
+  async function runBulk(mode,value=''){document.getElementById('bulkMode').value=mode;document.getElementById('bulkValue').value=value;try{const data=await apiPost('/prices/bulk',new FormData(bulkForm));showToast(data.message);setTimeout(()=>location.reload(),700)}catch(err){showToast(err.message,'error','Không thành công')}}
+  document.querySelectorAll('.bulk-btn[data-bulk]').forEach(btn=>btn.addEventListener('click',async()=>{const mode=btn.dataset.bulk;let value='';if(!['smart_auto','marketing_999'].includes(mode)){value=await cuteDialog({title:mode==='percent'?'Cộng phần trăm':'Thiết lập giá hàng loạt',message:mode==='percent'?'Nhập phần trăm muốn cộng cho các sản phẩm đã chọn.':'Nhập số tiền áp dụng cho các sản phẩm đã chọn.',input:true,placeholder:mode==='percent'?'Ví dụ: 20':'Ví dụ: 20000',confirmText:'Áp dụng',badge:'✎'});if(value===null||value==='')return}await runBulk(mode,value)}));
+  document.getElementById('bulkAll999').addEventListener('click',async()=>{if(!allRows.length)return;const ok=await cuteDialog({title:'Marketing .999 toàn bộ?',message:`Sẽ áp dụng chế độ Marketing .999 cho toàn bộ ${allRows.length} sản phẩm.`,confirmText:'Áp dụng toàn bộ',badge:'.999'});if(!ok)return;document.getElementById('bulkIds').value=allRows.map(row=>row.querySelector('.row-check').value).join(',');await runBulk('marketing_999','')});
+
+  const pop=document.getElementById('pricingPopover'),popForm=document.getElementById('pricingForm'),popMode=document.getElementById('popMode'),popValue=document.getElementById('popValue'),popValueLabel=document.getElementById('popValueLabel');
+  function updatePop(){const noValue=['smart_auto','marketing_999'].includes(popMode.value);popValueLabel.style.display=noValue?'none':'grid';popValue.placeholder=popMode.value==='percent'?'Ví dụ 20':'Ví dụ 20000'}popMode.onchange=updatePop;
+  function openPricing(btn){const rect=btn.getBoundingClientRect();popForm.action=`/prices/${btn.dataset.productId}`;popMode.value=btn.dataset.mode||'smart_auto';popValue.value=btn.dataset.value||'';updatePop();pop.style.left=Math.min(window.innerWidth-315,rect.left)+'px';pop.style.top=Math.min(window.innerHeight-200,rect.bottom+6)+'px';pop.classList.add('open')}
+  document.querySelectorAll('.pricing-trigger,.pricing-trigger-edit').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();openPricing(b)}));document.getElementById('cancelPricing').onclick=()=>pop.classList.remove('open');document.addEventListener('click',e=>{if(!pop.contains(e.target)&&!e.target.closest('.pricing-trigger')&&!e.target.closest('.pricing-trigger-edit'))pop.classList.remove('open')});
+  popForm.addEventListener('submit',async e=>{e.preventDefault();const btn=e.submitter;setButtonBusy(btn,true);try{const data=await apiPost(popForm.action,new FormData(popForm));showToast(data.message);pop.classList.remove('open');setTimeout(()=>location.reload(),700)}catch(err){showToast(err.message,'error','Không thành công')}finally{setButtonBusy(btn,false)}});
+
+  document.querySelectorAll('.actions form').forEach(f=>f.addEventListener('submit',async e=>{e.preventDefault();const btn=f.querySelector('.star'),fd=new FormData(f);setButtonBusy(btn,true,'');try{const data=await apiPost(f.action,fd);const isOn=!!data.featured;btn.classList.toggle('on',isOn);f.querySelector('input[name="featured"]').value=isOn?'0':'1';const badges=f.closest('.product-row').querySelector('.badges');let hot=badges.querySelector('.badge.hot');if(isOn&&!hot){hot=document.createElement('span');hot.className='badge hot';hot.textContent='Hot';badges.appendChild(hot)}else if(!isOn&&hot)hot.remove();showToast(data.message)}catch(err){showToast(err.message,'error','Không thành công')}finally{setButtonBusy(btn,false)}}));
+
+  const drawer=document.getElementById('drawer'),form=document.getElementById('broadcastForm'),summary=document.getElementById('productSummary'),title=document.getElementById('drawerTitle'),dBrand=document.getElementById('dBrandIcon'),dBrandLogo=document.getElementById('dBrandLogo'),dBrandFallback=document.getElementById('dBrandFallback');
+  const messages={vi:document.getElementById('msgVi'),en:document.getElementById('msgEn'),zh:document.getElementById('msgZh')};let currentLang='vi';
+  function formatVnd(n){return Number(n||0).toLocaleString('vi-VN')+'đ'}
+  function defaultMessages(name,price,stock,added){const p=formatVnd(price),s=Number(stock||0),a=Math.max(0,Number(added??s));return{vi:`🔥 HÀNG MỚI VỀ
+
+➕ Sản phẩm: ${name}
+💵 Giá hiện tại: ${p}
+📦 Kho vừa có: ${a}
+
+Số lượng có thể hết nhanh. Mua Ngay!!!`,en:`🔥 NEW STOCK ARRIVAL
+
+➕ Product: ${name}
+💵 Current price: ${p}
+📦 Newly available: ${a}
+
+Stock may sell out quickly. Buy now!!!`,zh:`🔥 新货到店
+
+➕ 产品：${name}
+💵 当前价格：${p}
+📦 本次到货：${a}
+
+库存可能很快售罄。立即购买！！！`}}
+  function setActiveLang(lang){currentLang=lang;document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===lang));Object.entries(messages).forEach(([k,el])=>el.classList.toggle('active',k===lang));updateCounter()}
+  function updateCounter(){document.getElementById('charCount').textContent=messages[currentLang].value.length}document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>setActiveLang(t.dataset.tab));Object.values(messages).forEach(el=>el.addEventListener('input',updateCounter));
+  const cta=document.getElementById('ctaInput'),addedQtyInput=document.getElementById('addedQtyInput');function updateCtaPreview(){document.getElementById('ctaCount').textContent=cta.value.length;const label=(cta.value||'Mua Ngay').replace(/^\s*🛒\s*/,'').trim();document.getElementById('ctaPreview').textContent=`🛒 ${label} • ${formatVnd(document.getElementById('dProductPrice').value)}`}cta.oninput=updateCtaPreview;function refreshPromoDefaults(){const name=document.getElementById('dProductName').value,price=document.getElementById('dProductPrice').value,stock=document.getElementById('dProductStock').value;if(!name)return;const defaults=defaultMessages(name,price,stock,addedQtyInput.value);for(const lang of ['vi','en','zh'])messages[lang].value=defaults[lang];updateCounter();updateCtaPreview()}addedQtyInput.addEventListener('input',refreshPromoDefaults);
+
+  const autoToggleBtn=document.getElementById('autoToggleBtn'),autoPanel=document.getElementById('autoPanel'),autoEnabled=document.getElementById('autoEnabled'),autoCondition=document.getElementById('autoCondition'),autoThreshold=document.getElementById('autoThreshold'),autoDelay=document.getElementById('autoDelay'),autoCooldown=document.getElementById('autoCooldown'),autoThresholdField=document.getElementById('autoThresholdField'),autoRuleStatus=document.getElementById('autoRuleStatus');
+  autoToggleBtn.onclick=()=>autoPanel.classList.toggle('open');
+  function updateThresholdField(){autoThresholdField.style.opacity=autoCondition.value==='stock_gte'?'1':'.45';autoThreshold.disabled=autoCondition.value!=='stock_gte'}autoCondition.onchange=updateThresholdField;
+  function ruleDescription(rule){if(!rule)return'Chưa cấu hình cho sản phẩm này.';const cond=rule.condition_type==='stock_gte'?`Kho ≥ ${rule.threshold_value}`:'Kho vừa tăng';const delay=Number(rule.delay_minutes||0);const pending=rule.pending_due_at?' • Đang chờ tới '+new Date(rule.pending_due_at).toLocaleString('vi-VN'):'';return `${rule.enabled?'Đang bật':'Đang tắt'} • ${cond} • gửi sau ${delay} phút • cooldown ${rule.cooldown_minutes||0} phút${pending}`}
+  async function loadAutoRule(productId){autoEnabled.checked=false;autoCondition.value='stock_increase';autoThreshold.value='5';autoDelay.value='0';autoCooldown.value='180';autoRuleStatus.textContent='Đang tải cấu hình...';updateThresholdField();try{const r=await fetch(`/broadcast/rule/${encodeURIComponent(productId)}`);const data=await r.json();const rule=data.rule;if(rule){autoEnabled.checked=!!rule.enabled;autoCondition.value=rule.condition_type||'stock_increase';autoThreshold.value=rule.threshold_value??5;autoDelay.value=rule.delay_minutes??0;autoCooldown.value=rule.cooldown_minutes??180;autoRuleStatus.textContent=ruleDescription(rule)}else autoRuleStatus.textContent='Chưa cấu hình cho sản phẩm này.';updateThresholdField()}catch{autoRuleStatus.textContent='Không tải được cấu hình tự động.'}}
+  document.getElementById('saveAutoRuleBtn').onclick=async function(){const productId=document.getElementById('dProductId').value;if(!productId){showToast('Hãy chọn sản phẩm trước.','error','Thiếu sản phẩm');return}const fd=new FormData();fd.set('product_id',productId);fd.set('product_name',document.getElementById('dProductName').value);if(autoEnabled.checked)fd.set('enabled','on');fd.set('condition_type',autoCondition.value);fd.set('threshold_value',autoThreshold.value||'1');fd.set('delay_minutes',autoDelay.value||'0');fd.set('cooldown_minutes',autoCooldown.value||'180');fd.set('audience',form.querySelector('input[name="audience"]:checked')?.value||'all');fd.set('active_days',form.querySelector('[name="active_days"]').value||'30');if(form.querySelector('[name="started_only"]').checked)fd.set('started_only','on');fd.set('cta_text',cta.value||'Mua Ngay');setButtonBusy(this,true);try{const data=await apiPost('/broadcast/rule/save',fd);autoRuleStatus.textContent=ruleDescription(data.rule);showToast(data.message)}catch(err){showToast(err.message,'error','Không lưu được')}finally{setButtonBusy(this,false)}};
+  document.getElementById('disableAutoRuleBtn').onclick=async function(){const productId=document.getElementById('dProductId').value;if(!productId)return;const ok=await cuteDialog({title:'Tắt tự động gửi?',message:'Rule của sản phẩm này sẽ ngừng theo dõi và không gửi quảng cáo tự động nữa.',confirmText:'Tắt rule',danger:true,badge:'⏸'});if(!ok)return;const fd=new FormData();fd.set('product_id',productId);setButtonBusy(this,true);try{const data=await apiPost('/broadcast/rule/disable',fd);autoEnabled.checked=false;autoRuleStatus.textContent='Đang tắt • rule vẫn được lưu trong database.';showToast(data.message)}catch(err){showToast(err.message,'error','Không tắt được')}finally{setButtonBusy(this,false)}};
+
+  function openProductDrawer(btn){drawer.classList.remove('hidden');drawer.classList.remove('global-mode');title.textContent='Quảng cáo sản phẩm';form.action='/broadcast/product';document.getElementById('testBtn').formAction='/broadcast/product/test';summary.style.display='flex';document.getElementById('promoQuickMeta').style.display='grid';autoToggleBtn.style.display='block';document.getElementById('dProductId').value=btn.dataset.id;document.getElementById('dProductName').value=btn.dataset.name;document.getElementById('dProductPrice').value=btn.dataset.price;document.getElementById('dProductStock').value=btn.dataset.stock;document.getElementById('dNameView').textContent=btn.dataset.name;document.getElementById('dPriceView').textContent=formatVnd(btn.dataset.price);document.getElementById('dStockView').textContent=btn.dataset.stock+' sản phẩm';addedQtyInput.value=btn.dataset.stock||'0';dBrand.className='brand-icon '+(btn.dataset.brand||'other');dBrandFallback.textContent=btn.dataset.mark||'MM';if(btn.dataset.logo){dBrandLogo.src=btn.dataset.logo;dBrandLogo.style.display='block';dBrandFallback.style.display='none';dBrandLogo.onerror=()=>{dBrand.classList.add('logo-error');dBrandLogo.style.display='none';dBrandFallback.style.display='block'}}else{dBrandLogo.removeAttribute('src');dBrandLogo.style.display='none';dBrandFallback.style.display='block'}const defaults=defaultMessages(btn.dataset.name,btn.dataset.price,btn.dataset.stock,addedQtyInput.value);for(const lang of ['vi','en','zh'])messages[lang].value=defaults[lang];setActiveLang('vi');updateCtaPreview();document.querySelectorAll('.promo-btn').forEach(x=>x.classList.toggle('active',x===btn));loadAutoRule(btn.dataset.id)}
+  function openGlobalDrawer(){drawer.classList.remove('hidden');drawer.classList.add('global-mode');title.textContent='Gửi tin users';form.action='/broadcast/global';document.getElementById('testBtn').formAction='/broadcast/global/test';summary.style.display='none';document.getElementById('promoQuickMeta').style.display='none';autoToggleBtn.style.display='none';autoPanel.classList.remove('open');for(const lang of ['vi','en','zh'])messages[lang].value='';setActiveLang('vi')}
+  document.querySelectorAll('.promo-btn').forEach(btn=>btn.onclick=()=>openProductDrawer(btn));document.getElementById('globalBroadcastBtn').onclick=openGlobalDrawer;document.getElementById('closeDrawer').onclick=()=>drawer.classList.add('hidden');
+
+  form.addEventListener('submit',async e=>{e.preventDefault();const btn=e.submitter||document.getElementById('sendAllBtn');const explicitAction=btn&&btn.hasAttribute('formaction')?btn.getAttribute('formaction'):'';const url=explicitAction||form.getAttribute('action')||form.action;const isTest=url.includes('/test');if(!isTest){const productName=document.getElementById('dProductName').value;const ok=await cuteDialog({title:form.action.includes('/product')?'Gửi quảng cáo?':'Gửi thông báo?',message:form.action.includes('/product')?`Gửi quảng cáo “${productName}” tới nhóm user đã chọn?`:'Gửi nội dung này tới nhóm user đã chọn?',confirmText:'Gửi ngay',badge:'📣'});if(!ok)return}setButtonBusy(btn,true,isTest?'Đang gửi test...':'Đang gửi...');try{const data=await apiPost(url,new FormData(form));showToast(data.message,'success',isTest?'Gửi test thành công':'Gửi thành công')}catch(err){showToast(err.message,'error','Gửi thất bại')}finally{setButtonBusy(btn,false)}});
+
+  const firstPromo=document.querySelector('.promo-btn');if(firstPromo)openProductDrawer(firstPromo);
+  document.querySelectorAll('.toast').forEach(el=>setTimeout(()=>el.remove(),3800));
+</script>
+{% endblock %}

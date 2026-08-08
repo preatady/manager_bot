@@ -1,0 +1,33 @@
+/* SmartOps Membership Gate v21 — System settings card */
+.membership-gate-card{overflow:hidden}
+.membership-gate-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
+.membership-gate-status{display:inline-flex;align-items:center;gap:7px;min-height:30px;padding:0 10px;border:1px solid #e2e6eb;border-radius:9px;background:#f8f9fa;color:#5f6672;font-size:12px;font-weight:600}
+.membership-gate-status i{width:7px;height:7px;border-radius:50%;background:#9aa2ad}
+.membership-gate-status.on{border-color:#d7eadf;background:#f3faf6;color:#397a52}
+.membership-gate-status.on i{background:#48a06a}
+.membership-gate-form{display:grid;gap:16px}
+.membership-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:14px;border:1px solid #e5e7eb;border-radius:11px;background:#fafbfc}
+.membership-toggle-copy{display:grid;gap:4px}
+.membership-toggle-copy b{color:#202124;font-size:13.5px;font-weight:600}
+.membership-toggle-copy span{color:#626b77;font-size:12.5px;line-height:1.45}
+.membership-switch{position:relative;display:inline-flex;align-items:center;flex:0 0 auto;cursor:pointer}
+.membership-switch input{position:absolute;opacity:0;pointer-events:none}
+.membership-switch span{width:42px;height:24px;border-radius:999px;background:#d8dce2;position:relative;transition:.17s cubic-bezier(.2,.8,.2,1)}
+.membership-switch span:after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.22);transition:.17s cubic-bezier(.2,.8,.2,1)}
+.membership-switch input:checked+span{background:#35a168}
+.membership-switch input:checked+span:after{transform:translateX(18px)}
+.membership-gate-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.membership-gate-grid label{display:grid;gap:7px;min-width:0}
+.membership-gate-grid label.full{grid-column:1/-1}
+.membership-gate-grid label>span{color:#414854;font-size:12.5px;font-weight:600}
+.membership-gate-grid input{height:42px;width:100%;padding:0 11px;border:1px solid #d5dae1;border-radius:9px;background:#fff;color:#202124;outline:0;font:500 13px Inter,"Segoe UI",system-ui,sans-serif}
+.membership-gate-grid input::placeholder{color:#8b929d;font-weight:400;opacity:1}
+.membership-gate-grid input:focus{border-color:#9099bd;box-shadow:0 0 0 3px rgba(89,102,169,.10)}
+.membership-gate-grid small{color:#727b87;font-size:11.5px;line-height:1.45}
+.membership-gate-guide{display:grid;grid-template-columns:34px 1fr;gap:10px;padding:12px;border:1px solid #e4e8ef;border-radius:10px;background:#f8faff}
+.membership-gate-guide>span{width:30px;height:30px;border:1px solid #dbe4f7;border-radius:8px;background:#fff;color:#4f6fbe;display:grid;place-items:center;font-size:13px;font-weight:700}
+.membership-gate-guide p{margin:0;color:#5f6874;font-size:12.5px;line-height:1.5}
+.membership-gate-guide b{color:#303640;font-weight:600}
+.membership-gate-meta{color:#717985;font-size:11.5px;line-height:1.45}
+.membership-gate-actions{display:flex;justify-content:flex-end}
+@media(max-width:760px){.membership-gate-grid{grid-template-columns:1fr}.membership-gate-grid label.full{grid-column:auto}.membership-toggle-row{align-items:flex-start}.membership-gate-actions .btn{width:100%}}
