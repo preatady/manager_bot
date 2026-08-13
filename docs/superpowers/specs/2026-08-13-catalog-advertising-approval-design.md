@@ -45,6 +45,16 @@ Project hiện có các thành phần cần thiết:
 
 Thiết kế mới mở rộng các cấu trúc này. Nó không xây một catalog, bot quản lý hoặc hệ thống gửi tin song song.
 
+### Xử lý đường gửi tự động cũ
+
+`_auto_broadcast_worker()` hiện có thể gửi thẳng khi rule tồn kho thỏa điều kiện. Đường gửi này mâu thuẫn với yêu cầu bắt buộc admin duyệt. Khi workflow mới được bật:
+
+- Worker rule cũ không còn được khởi động và không được phép gọi broadcast trực tiếp.
+- Bảng `bot_auto_broadcast_rules` và lịch sử cũ được giữ nguyên để audit, không xóa dữ liệu.
+- Pricing Studio ngừng cho phép tạo rule gửi thẳng mới và chỉ dẫn admin sang hàng đợi đề xuất ở Marketing.
+- Broadcast thủ công và nút gửi test hiện có vẫn hoạt động vì chúng là thao tác chủ động của admin.
+- Không có migration nào tự động gửi hoặc chuyển rule cũ thành chiến dịch.
+
 ## 4. Các phương án đã đánh giá
 
 ### Phương án A: Mở rộng rule tự động theo từng sản phẩm
@@ -328,6 +338,7 @@ Marketing overview hiển thị số pending, đang gửi, hoàn tất và lỗi
 - `app/admin/repository.py`: query overview/proposal cho SmartOps.
 - `app/admin/routes.py`: route Marketing duyệt/từ chối.
 - `templates/admin/marketing.html`: danh sách, preview và thao tác proposal.
+- `templates/prices.html`: gỡ khả năng bật đường gửi tự động cũ, giữ broadcast/test thủ công và dẫn tới Marketing.
 - `app/services/manager_bot_service.py`: menu, notification và callback proposal.
 - Test mới tách theo proposal service, repository, route và worker recovery.
 
@@ -336,6 +347,7 @@ Không chỉnh sửa các service mua hàng, thanh toán, provider API hoặc c�
 ## 19. Tiêu chí hoàn thành
 
 - Không có quảng cáo nào được gửi nếu proposal chưa được admin duyệt.
+- Worker auto-broadcast cũ không còn đường gửi trực tiếp sau rollout.
 - Mọi lần tăng kho được ghi nhận và cập nhật proposal hiện hành.
 - Dashboard và Manager Bot không thể gửi trùng cùng proposal.
 - Dữ liệu được xác minh lại ngay trước khi gửi.
