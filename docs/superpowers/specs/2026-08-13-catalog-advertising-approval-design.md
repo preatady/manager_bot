@@ -136,22 +136,33 @@ Ràng buộc quan trọng:
 
 Khóa chính ghép `(proposal_id, telegram_id)` bảo đảm một user không được xếp hai lần cho cùng đề xuất. Log broadcast hiện có vẫn được ghi để trang Marketing và báo cáo cũ tiếp tục hoạt động.
 
+Thêm bảng nhỏ `bot_ad_provider_baselines` để tách baseline quảng cáo khỏi bảng stock lịch sử đã có dữ liệu:
+
+| Cột | Ý nghĩa |
+|---|---|
+| `provider` | Mã nguồn hàng, khóa chính |
+| `baseline_completed_at` | Lần đầu nguồn trả catalog khỏe, không tạo proposal |
+| `last_success_at` | Lần quan sát khỏe gần nhất |
+
+Baseline được quản lý theo từng provider. Chỉ đánh dấu baseline khi provider báo `ok` và trả ít nhất một sản phẩm; response lỗi hoặc rỗng không được dùng để kết luận nguồn đã sẵn sàng.
+
 ## 7. Phát hiện biến động
 
 Sau khi `CatalogService.get_products(force_refresh=True)` trả về ít nhất một catalog hợp lệ:
 
 1. Chỉ xét sản phẩm có ID chuẩn hóa.
-2. Không suy luận sản phẩm biến mất khỏi response là hết hàng, vì một provider có thể lỗi tạm thời.
-3. Nếu bảng state chưa có dữ liệu, lưu toàn bộ catalog làm baseline và không tạo đề xuất.
-4. Nếu sản phẩm chưa có state sau khi baseline đã tồn tại:
+2. Chỉ quan sát sản phẩm thuộc provider đang báo `ok`; không suy luận sản phẩm biến mất khỏi response là hết hàng.
+3. Với mỗi provider chưa có `bot_ad_provider_baselines`, lần response khỏe và không rỗng đầu tiên chỉ cập nhật stock state rồi đánh dấu baseline, tuyệt đối không tạo đề xuất. Quy tắc này vẫn đúng nếu bảng stock lịch sử đã có dữ liệu từ phiên bản cũ.
+4. Với provider đã baseline, nếu sản phẩm chưa có state:
    - Kho lớn hơn 0: tạo `new_product`.
    - Kho bằng 0: chỉ lưu state, chưa quảng cáo.
 5. Nếu kho mới lớn hơn kho cũ:
    - Kho cũ bằng 0: sự kiện `restock`.
    - Kho cũ lớn hơn 0: sự kiện `stock_increase`.
 6. Nếu đã có proposal `pending`, cập nhật `current_stock`, `effective_vnd`, `total_delta`, `updated_at`, đặt lại `ready_at = now + 5 phút` và `expires_at = now + 24 giờ`.
-7. Nếu proposal gần nhất đã kết thúc, tạo proposal mới.
-8. Kho giữ nguyên hoặc giảm chỉ cập nhật stock state; không tạo quảng cáo.
+7. Nếu proposal cùng sản phẩm đang `approved` hoặc `sending`, lần tăng tiếp theo cập nhật snapshot kho/giá và `total_delta` trên chính proposal đó, không tạo proposal cạnh tranh và không yêu cầu duyệt lại.
+8. Nếu proposal gần nhất đã kết thúc, tạo proposal mới. Riêng proposal `failed` cũ không được admin retry nếu proposal mới đã mở.
+9. Kho giữ nguyên hoặc giảm chỉ cập nhật stock state; không tạo quảng cáo. Nếu kho về 0 hoặc product bị pause, chuyển proposal `pending`/`approved`/`sending` sang `cancelled`; delivery phải kiểm tra trạng thái giữa các target và dừng phần còn lại.
 
 Mọi lần tăng đều được ghi nhận. Không dùng ngưỡng số lượng hoặc phần trăm.
 
@@ -176,7 +187,7 @@ pending -> approved -> sending -> sent
 - `rejected`: admin bỏ qua đề xuất hiện tại.
 - `cancelled`: dữ liệu không còn hợp lệ, ví dụ hết hàng hoặc tạm dừng.
 - `expired`: không được xử lý trong 24 giờ.
-- `failed`: lỗi hệ thống khiến chiến dịch chưa hoàn tất; có thể retry an toàn.
+- `failed`: lỗi hệ thống đã hết số lần retry tự động; chỉ admin có thể đưa về `approved`, và chỉ khi cùng sản phẩm không có proposal mở khác.
 
 Nhiều lần tăng trong cửa sổ 5 phút chỉ cập nhật một proposal. Manager Bot chỉ thông báo khi `ready_at` tới hạn. Nếu proposal đã được thông báo và sau đó tiếp tục thay đổi, Manager Bot chỉnh sửa tin cũ thay vì tạo thêm tin.
 
@@ -247,7 +258,7 @@ Không đưa `total_delta` vào nội dung khách hàng. Thông tin này chỉ x
 
 Worker quảng cáo chạy riêng trong vòng đời `price_server.py`:
 
-1. Lấy một proposal `approved` hoặc `failed` có `next_attempt_at` đã tới hạn.
+1. Lấy một proposal `approved` có `next_attempt_at` đã tới hạn. `failed` không được worker tự claim.
 2. Kiểm tra catalog và claim `sending` bằng update có điều kiện.
 3. Tạo hoặc tái sử dụng `broadcast_id`.
 4. Snapshot danh sách user vào `bot_ad_proposal_targets` bằng insert-ignore.
@@ -260,7 +271,8 @@ Nếu process dừng giữa chiến dịch, target đã `sent` được bỏ qua
 Không retry vô hạn:
 
 - Lỗi user cụ thể retry tối đa ba lần rồi đánh dấu target `failed`.
-- Lỗi toàn cục như token hoặc mạng giữ proposal ở `failed`, hiển thị cho admin và retry tối đa năm lần với backoff `1, 5, 15, 30, 60` phút. Sau lần thứ năm, chỉ thao tác retry có chủ đích của admin mới đưa proposal về hàng đợi.
+- Lỗi toàn cục như token hoặc mạng đưa proposal từ `sending` về `approved` với backoff `1, 5, 15, 30, 60` phút trong năm lần đầu. Sau lần thứ năm mới chuyển sang `failed`; chỉ thao tác retry có chủ đích của admin mới đưa proposal về `approved`.
+- Admin retry phải dùng transaction/CAS và từ chối nếu cùng `product_id` đã có proposal `pending`, `approved` hoặc `sending`; quy tắc này ngăn hai chiến dịch cùng sản phẩm chạy song song.
 - User block bot không làm thất bại toàn chiến dịch.
 
 ## 14. Audit và quan sát vận hành
@@ -323,8 +335,8 @@ Marketing overview hiển thị số pending, đang gửi, hoàn tất và lỗi
 ## 17. Migration và rollout
 
 1. Migration chỉ tạo bảng/index mới; không xóa hoặc đổi dữ liệu catalog/broadcast cũ.
-2. Khi feature chạy lần đầu, nếu stock state rỗng thì tạo baseline và không đề xuất.
-3. Nếu state hiện có, sản phẩm ID chưa từng thấy sau đó mới được coi là sản phẩm mới.
+2. Khi feature chạy lần đầu, mỗi provider phải hoàn thành một response khỏe, không rỗng để tạo baseline riêng; dữ liệu stock cũ không được dùng để bỏ qua bước này.
+3. Provider lỗi/rỗng không được baseline. Khi nguồn hồi phục, response khỏe đầu tiên chỉ tạo baseline; từ lần khỏe tiếp theo, sản phẩm ID chưa từng thấy mới được coi là sản phẩm mới.
 4. Triển khai mặc định ở chế độ tạo proposal nhưng không tự gửi; đây là hành vi cốt lõi, không có cờ bypass approval.
 5. Kiểm thử với admin/test user trước, không phát chiến dịch thật trong quá trình phát triển.
 6. Sau khi xác minh Dashboard và Manager Bot, mới cho worker xử lý proposal được admin duyệt.
