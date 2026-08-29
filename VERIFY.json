@@ -1,0 +1,37 @@
+{
+  "checks": {
+    "patcher_python_syntax": true,
+    "css_braces_balanced": true,
+    "smallest_v22_font_px": 11.5,
+    "readability_floor_ok": true,
+    "attention_first_dashboard": true,
+    "dashboard_data_contract": true,
+    "no_business_logic_payload": true
+  },
+  "manifest": {
+    "APPLY_SMARTOPS_FOUNDATION_V22.bat": {
+      "sha256": "050d98cc39d2a248ea30c7d94c7b817358b7f1b0757b25b7a78bc8e7a8fdaf49",
+      "bytes": 469
+    },
+    "APPLY_SMARTOPS_FOUNDATION_V22.py": {
+      "sha256": "439d4962249e3f5ae6a24c3f48ac0aadc0aaae54e83e0f725dae17dcf24a0590",
+      "bytes": 7220
+    },
+    "README_SMARTOPS_FOUNDATION_V22.txt": {
+      "sha256": "45ace037532eb4cc15832bb9d071227371967958aeaf4ee9252e3eb52ceb325a",
+      "bytes": 2188
+    },
+    "__pycache__/APPLY_SMARTOPS_FOUNDATION_V22.cpython-313.pyc": {
+      "sha256": "52d7e3468645df668aecc1097f1cff677de5a9c34a4e14d798a3e97f2774da63",
+      "bytes": 9040
+    },
+    "payload/static/smartops-foundation-v22.css": {
+      "sha256": "e8abf2c16d1bbd9548b29a0deceff2ce76db130cc3d26f4084faeb58be5fa2b9",
+      "bytes": 9448
+    },
+    "payload/templates/admin/dashboard.html": {
+      "sha256": "fc93e28d32bd3a711b6edbb3f34ad5781b19a7483abed95aa84be3449339d63b",
+      "bytes": 5784
+    }
+  }
+}

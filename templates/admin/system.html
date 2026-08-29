@@ -1,7 +1,166 @@
-{% extends "admin/base.html" %}{% block content %}
-<div class="section-toolbar"><div><h2>System Health</h2><p>Kiểm tra kết nối, bảo mật, backup và lịch sử thao tác quản trị.</p></div><a class="btn primary" href="/admin/system?live=1">Chạy kiểm tra trực tiếp</a></div>
-<div class="health-grid">{% for key,c in checks.items() %}<article class="health-card"><span class="health-icon {{ 'ok' if c.ok else 'bad' if c.ok is sameas false else 'idle' }}">{{ '✓' if c.ok else '!' if c.ok is sameas false else '·' }}</span><div><small>{{ key|upper }}</small><strong>{{ 'Hoạt động' if c.ok else 'Có lỗi' if c.ok is sameas false else 'Chưa kiểm tra' }}</strong><p>{{ c.detail }}</p></div></article>{% endfor %}</div>
-<div class="detail-grid"><section class="card"><div class="card-head"><div><h3>An toàn dữ liệu</h3><p>Backup trước khi migration hoặc sửa logic thanh toán.</p></div></div><div class="system-actions"><form action="/admin/system/backup" method="post"><button class="system-action"><span>⇩</span><div><b>Sao lưu database</b><p>Tạo bản copy có timestamp và tải về máy.</p></div></button></form><a class="system-action" href="/health" target="_blank"><span>⌁</span><div><b>Mở health endpoint</b><p>Kiểm tra trạng thái cơ bản của server.</p></div></a></div></section><section class="card"><div class="card-head"><div><h3>Đổi mật khẩu quản trị</h3><p>Session hiện tại vẫn hoạt động đến khi đăng xuất.</p></div></div><form action="/admin/system/change-password" method="post" class="stack-form"><label>Mật khẩu hiện tại<input type="password" name="current_password" required></label><label>Mật khẩu mới<input type="password" name="new_password" minlength="8" required></label><label>Xác nhận<input type="password" name="new_password_confirm" minlength="8" required></label><button class="btn primary wide">Đổi mật khẩu</button></form></section></div>
-<section class="card"><div class="card-head"><div><h3>Lưu lịch sử chat</h3><p>Giữ lịch sử đủ để CSKH nhưng tự dọn dữ liệu cũ để SQLite không phình.</p></div><span class="smart-badge">AUTO CLEAN</span></div><form action="/admin/system/chat-retention" method="post" class="stack-form"><label>Số bản ghi tối đa cho mỗi khách<input type="number" name="limit_per_user" min="{{ chat_retention.min }}" max="{{ chat_retention.max }}" step="10" value="{{ chat_retention.limit_per_user }}" required></label><p class="muted">Khuyến nghị <b>200</b> bản ghi/khách ≈ khoảng 100 lượt hỏi–đáp. Hệ thống lưu cả tin khách và bot để timeline liền mạch. Khi vượt giới hạn, bản ghi cũ nhất tự bị xóa khỏi database.</p><button class="btn primary">Lưu & dọn dữ liệu cũ</button></form></section>
-<section class="card table-card"><div class="card-head"><div><h3>Audit Log</h3><p>60 thao tác quản trị gần nhất.</p></div><span class="smart-badge">AUDIT TRAIL</span></div><div class="table-wrap medium"><table><thead><tr><th>Thao tác</th><th>Nội dung</th><th>Đối tượng</th><th>IP</th><th>Thời gian</th></tr></thead><tbody>{% for a in audits %}<tr><td><span class="tag blue">{{ a.action }}</span></td><td>{{ a.summary }}</td><td>{{ a.entity_type }} {{ a.entity_id }}</td><td class="mono">{{ a.ip_address or '—' }}</td><td>{{ a.created_at|dt }}</td></tr>{% else %}<tr><td colspan="5"><div class="table-empty">Chưa có audit log.</div></td></tr>{% endfor %}</tbody></table></div></section>
+{% extends "admin/base.html" %}
+{% block styles %}<link rel="stylesheet" href="/static/admin-membership-gate-v21.css?v=21.0">{% endblock %}
+{% block content %}
+<div class="section-toolbar">
+  <div>
+    <h2>System Health</h2>
+    <p>Kiểm tra kết nối, bảo mật, backup và lịch sử thao tác quản trị.</p>
+  </div>
+  <a class="btn primary" href="/admin/system?live=1">Chạy kiểm tra trực tiếp</a>
+</div>
+
+<div class="health-grid">
+  {% for key,c in checks.items() %}
+  <article class="health-card">
+    <span class="health-icon {{ 'ok' if c.ok else 'bad' if c.ok is sameas false else 'idle' }}">{{ '✓' if c.ok else '!' if c.ok is sameas false else '·' }}</span>
+    <div>
+      <small>{{ key|upper }}</small>
+      <strong>{{ 'Hoạt động' if c.ok else 'Có lỗi' if c.ok is sameas false else 'Chưa kiểm tra' }}</strong>
+      <p>{{ c.detail }}</p>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+
+<section class="card membership-gate-card">
+  <div class="card-head membership-gate-head">
+    <div>
+      <h3>Yêu cầu tham gia Telegram</h3>
+      <p>Chặn luồng /start cho tới khi khách đã tham gia kênh hoặc nhóm bạn chỉ định.</p>
+    </div>
+    <span class="membership-gate-status {{ 'on' if membership_gate.enabled else '' }}">
+      <i></i>{{ 'Đang bật' if membership_gate.enabled else 'Đang tắt' }}
+    </span>
+  </div>
+
+  <form action="/admin/system/membership-gate" method="post" class="membership-gate-form">
+    <div class="membership-toggle-row">
+      <div class="membership-toggle-copy">
+        <b>Bắt buộc xác minh trước khi vào bot</b>
+        <span>Khách bấm /start → tham gia kênh/nhóm → bấm “Đã tham gia” → bot kiểm tra → mới tiếp tục.</span>
+      </div>
+      <label class="membership-switch" aria-label="Bật yêu cầu tham gia Telegram">
+        <input type="checkbox" name="enabled" value="1" {{ 'checked' if membership_gate.enabled else '' }}>
+        <span></span>
+      </label>
+    </div>
+
+    <div class="membership-gate-grid">
+      <label>
+        <span>Kênh/nhóm cần tham gia</span>
+        <input name="chat_ref" value="{{ membership_gate.chat_ref }}" placeholder="@tenkenh hoặc -1001234567890">
+        <small>Dùng @username với kênh công khai. Kênh/nhóm riêng dùng Chat ID dạng -100...</small>
+      </label>
+
+      <label>
+        <span>Tên hiển thị</span>
+        <input name="label" value="{{ membership_gate.label if membership_gate.label != 'kênh/nhóm cộng đồng' else '' }}" placeholder="Ví dụ: Cộng đồng Tạp Hóa MMO">
+        <small>Tên khách nhìn thấy trong màn hình yêu cầu tham gia.</small>
+      </label>
+
+      <label class="full">
+        <span>Link tham gia</span>
+        <input name="join_url" value="{{ membership_gate.join_url }}" placeholder="https://t.me/tenkenh hoặc link mời riêng">
+        <small>Nếu dùng @username công khai, có thể để trống — SmartOps tự tạo link t.me. Với kênh riêng, hãy dán link mời.</small>
+      </label>
+    </div>
+
+    <div class="membership-gate-guide">
+      <span>i</span>
+      <p>
+        <b>Quan trọng:</b> Bot bán hàng phải được thêm làm <b>Admin</b> của kênh/nhóm.
+        Khi bật tính năng, SmartOps sẽ kiểm tra quyền này trước khi lưu để tránh khóa nhầm toàn bộ khách.
+      </p>
+    </div>
+
+    {% if membership_gate.chat_id %}
+    <div class="membership-gate-meta">Chat ID đã xác minh: <b>{{ membership_gate.chat_id }}</b></div>
+    {% endif %}
+
+    <div class="membership-gate-actions">
+      <button class="btn primary" type="submit">Lưu điều kiện truy cập</button>
+    </div>
+  </form>
+</section>
+
+<div class="detail-grid">
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h3>An toàn dữ liệu</h3>
+        <p>Backup trước khi migration hoặc sửa logic thanh toán.</p>
+      </div>
+    </div>
+    <div class="system-actions">
+      <form action="/admin/system/backup" method="post">
+        <button class="system-action">
+          <span>⇩</span>
+          <div><b>Sao lưu database</b><p>Tạo bản copy có timestamp và tải về máy.</p></div>
+        </button>
+      </form>
+      <a class="system-action" href="/health" target="_blank">
+        <span>⌁</span>
+        <div><b>Mở health endpoint</b><p>Kiểm tra trạng thái cơ bản của server.</p></div>
+      </a>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h3>Đổi mật khẩu quản trị</h3>
+        <p>Session hiện tại vẫn hoạt động đến khi đăng xuất.</p>
+      </div>
+    </div>
+    <form action="/admin/system/change-password" method="post" class="stack-form">
+      <label>Mật khẩu hiện tại<input type="password" name="current_password" required></label>
+      <label>Mật khẩu mới<input type="password" name="new_password" minlength="8" required></label>
+      <label>Xác nhận<input type="password" name="new_password_confirm" minlength="8" required></label>
+      <button class="btn primary wide">Đổi mật khẩu</button>
+    </form>
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h3>Lưu lịch sử chat</h3>
+      <p>Giữ lịch sử đủ để CSKH nhưng tự dọn dữ liệu cũ để SQLite không phình.</p>
+    </div>
+    <span class="smart-badge">AUTO CLEAN</span>
+  </div>
+  <form action="/admin/system/chat-retention" method="post" class="stack-form">
+    <label>Số bản ghi tối đa cho mỗi khách<input type="number" name="limit_per_user" min="{{ chat_retention.min }}" max="{{ chat_retention.max }}" step="10" value="{{ chat_retention.limit_per_user }}" required></label>
+    <p class="muted">Khuyến nghị <b>200</b> bản ghi/khách ≈ khoảng 100 lượt hỏi–đáp. Hệ thống lưu cả tin khách và bot để timeline liền mạch. Khi vượt giới hạn, bản ghi cũ nhất tự bị xóa khỏi database.</p>
+    <button class="btn primary">Lưu & dọn dữ liệu cũ</button>
+  </form>
+</section>
+
+<section class="card table-card">
+  <div class="card-head">
+    <div>
+      <h3>Audit Log</h3>
+      <p>60 thao tác quản trị gần nhất.</p>
+    </div>
+    <span class="smart-badge">AUDIT TRAIL</span>
+  </div>
+  <div class="table-wrap medium">
+    <table>
+      <thead><tr><th>Thao tác</th><th>Nội dung</th><th>Đối tượng</th><th>IP</th><th>Thời gian</th></tr></thead>
+      <tbody>
+        {% for a in audits %}
+        <tr>
+          <td><span class="tag blue">{{ a.action }}</span></td>
+          <td>{{ a.summary }}</td>
+          <td>{{ a.entity_type }} {{ a.entity_id }}</td>
+          <td class="mono">{{ a.ip_address or '—' }}</td>
+          <td>{{ a.created_at|dt }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5"><div class="table-empty">Chưa có audit log.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
 {% endblock %}

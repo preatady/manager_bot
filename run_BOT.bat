@@ -55,13 +55,28 @@ timeout /t 1 /nobreak >nul
 
 echo [1/3] Khoi dong Web + Webhook Server...
 start "" /B "%PYTHON%" price_server.py >"%SERVER_LOG%" 2>&1
-timeout /t 3 /nobreak >nul
+set "SERVER_READY="
+for /l %%I in (1,1,10) do (
+    if not defined SERVER_READY (
+        curl.exe -fsS "http://127.0.0.1:%PORT%/health" >nul 2>&1
+        if not errorlevel 1 set "SERVER_READY=1"
+        if not defined SERVER_READY timeout /t 1 /nobreak >nul
+    )
+)
 
-curl -fsS "http://127.0.0.1:%PORT%/health" >nul 2>&1
-if errorlevel 1 (
+if not defined SERVER_READY (
     echo.
-    echo [LOI] Server khong khoi dong duoc:
-    type "%SERVER_LOG%"
+    echo [LOI] Server khong phan hoi sau 10 giay:
+    if exist "%SERVER_LOG%" (
+        echo.
+        echo ----- Server log -----
+        type "%SERVER_LOG%"
+        echo ----- End server log -----
+    ) else (
+        echo Khong tao duoc server log: %SERVER_LOG%
+    )
+    echo.
+    echo [GOI Y] Kiem tra cong %PORT% co dang bi tien trinh khac su dung khong.
     echo.
     pause
     goto CLEANUP

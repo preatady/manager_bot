@@ -18,6 +18,9 @@
   const managerKicker = document.getElementById('managerKicker');
   const managerDescription = document.getElementById('managerDescription');
   const managerCard = document.getElementById('productManagerCard');
+  const tableSummary = document.getElementById('tableSummary');
+  const advancedToggle = document.getElementById('advancedToggle');
+  const advancedSettings = document.getElementById('advancedSettings');
   let dragging = null;
 
   const rows = () => [...rowsHost.querySelectorAll('.display-row')];
@@ -42,6 +45,7 @@
 
   function compareSmart(a, b) {
     const behavior = soldout?.value || 'push_bottom';
+
     if (behavior === 'push_bottom') {
       const diff = Number(stock(a) <= 0) - Number(stock(b) <= 0);
       if (diff) return diff;
@@ -83,7 +87,6 @@
         || sale(a) - sale(b);
     }
 
-    // balanced
     return Number(!isHot(a)) - Number(!isHot(b))
       || sold7(b) - sold7(a)
       || sold30(b) - sold30(a)
@@ -93,7 +96,10 @@
   }
 
   function manualRows() {
-    return [...rows()].sort((a, b) => basePosition(a) - basePosition(b) || nameOf(a).localeCompare(nameOf(b), 'vi'));
+    return [...rows()].sort(
+      (a, b) => basePosition(a) - basePosition(b)
+        || nameOf(a).localeCompare(nameOf(b), 'vi')
+    );
   }
 
   function effectiveRows() {
@@ -105,7 +111,10 @@
     }
 
     if (mode?.value === 'manual') {
-      list = [...list].sort((a, b) => basePosition(a) - basePosition(b) || nameOf(a).localeCompare(nameOf(b), 'vi'));
+      list = [...list].sort(
+        (a, b) => basePosition(a) - basePosition(b)
+          || nameOf(a).localeCompare(nameOf(b), 'vi')
+      );
       if (behavior === 'push_bottom') {
         const inStock = list.filter(row => stock(row) > 0);
         const outStock = list.filter(row => stock(row) <= 0);
@@ -158,50 +167,61 @@
 
   function updateModeUI() {
     const manual = mode?.value === 'manual';
+
     rows().forEach(row => {
       row.draggable = manual;
       row.classList.toggle('manual-draggable', manual);
     });
+
     managerCard?.classList.toggle('mode-manual', manual);
     managerCard?.classList.toggle('mode-smart', !manual);
+
     if (strategy) strategy.disabled = manual;
     strategyField?.classList.toggle('is-disabled', manual);
 
     if (manual) {
       if (modeHelp) modeHelp.textContent = 'Bạn kéo đúng thứ tự mong muốn. Rule hết hàng vẫn có thể đẩy sản phẩm xuống cuối tạm thời.';
-      if (managerKicker) managerKicker.textContent = 'MANUAL OVERRIDE';
-      if (managerTitle) managerTitle.textContent = 'Thứ tự thủ công';
-      if (managerDescription) managerDescription.textContent = 'Chỉ dùng khi bạn thật sự muốn kiểm soát từng vị trí. Kéo thả được bật trong mode này.';
+      if (managerKicker) managerKicker.textContent = 'THỨ TỰ THỦ CÔNG';
+      if (managerTitle) managerTitle.textContent = 'Danh sách hiển thị';
+      if (managerDescription) managerDescription.textContent = 'Kéo thả sản phẩm để quyết định thứ tự trên bot. Các rule hết hàng vẫn được áp dụng.';
     } else {
       if (modeHelp) modeHelp.textContent = 'SmartOps tự rank; bạn chỉ ghim ngoại lệ cần ưu tiên.';
-      if (managerKicker) managerKicker.textContent = 'SMART PRIORITY';
-      if (managerTitle) managerTitle.textContent = 'Ưu tiên & ngoại lệ';
-      if (managerDescription) managerDescription.textContent = 'Không cần kéo cả danh sách. Ghim sản phẩm quan trọng; SmartOps tự xếp phần còn lại.';
+      if (managerKicker) managerKicker.textContent = 'THỨ TỰ ƯU TIÊN SẢN PHẨM';
+      if (managerTitle) managerTitle.textContent = 'Danh sách hiển thị';
+      if (managerDescription) managerDescription.textContent = 'SmartOps tự xếp theo dữ liệu thật. Bạn chỉ cần ghim sản phẩm quan trọng hoặc ẩn sản phẩm không muốn bán.';
     }
   }
 
   function updatePreview() {
     updateModeUI();
     reorderManager();
+
     const list = effectiveRows();
     updateRanks(list);
     writeOrderInput();
 
     const size = Math.max(1, Number(pageSize?.value || 4));
     const totalPages = Math.max(1, Math.ceil(list.length / size));
-    if (previewMeta) previewMeta.textContent = `${list.length} sản phẩm · Trang 1/${totalPages}`;
+
+    if (previewMeta) previewMeta.textContent = `${list.length} sản phẩm · ${size} sản phẩm / trang`;
+    if (tableSummary) tableSummary.textContent = `Hiển thị ${list.length} / ${rows().length} sản phẩm`;
 
     if (previewList) {
       previewList.innerHTML = list.slice(0, size).map((row, index) => {
         const name = row.querySelector('.display-product b')?.textContent?.trim() || 'Sản phẩm';
-        const pin = isPinned(row) ? ' ★' : '';
-        return `<div class="preview-product"><span>${String(index + 1).padStart(2, '0')}</span><div><b>${escapeHtml(name)}${pin}</b><small>${vnd(sale(row))} · Kho ${stock(row)}</small></div></div>`;
+        return `<div class="preview-product"><span>${String(index + 1).padStart(2, '0')}</span><div><b>${escapeHtml(name)}</b><small>${vnd(sale(row))} · Kho ${stock(row)}</small></div></div>`;
       }).join('') || '<div class="display-empty">Không có sản phẩm để hiển thị.</div>';
     }
   }
 
   function escapeHtml(value) {
-    return String(value).replace(/[&<>'"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[ch]));
+    return String(value).replace(/[&<>'"]/g, ch => ({
+      '&':'&amp;',
+      '<':'&lt;',
+      '>':'&gt;',
+      "'":'&#39;',
+      '"':'&quot;'
+    }[ch]));
   }
 
   rowsHost.addEventListener('dragstart', event => {
@@ -228,8 +248,10 @@
     event.preventDefault();
     const target = event.target.closest('.display-row');
     if (!dragging || !target || target === dragging) return;
+
     rows().forEach(row => row.classList.remove('drag-over'));
     target.classList.add('drag-over');
+
     const rect = target.getBoundingClientRect();
     const before = event.clientY < rect.top + rect.height / 2;
     rowsHost.insertBefore(dragging, before ? target : target.nextSibling);
@@ -242,27 +264,32 @@
       updatePreview();
       return;
     }
+
     if (event.target.matches('input[name="pinned_product"]')) {
       const row = event.target.closest('.display-row');
       row?.classList.toggle('is-pinned', event.target.checked);
-      const label = event.target.closest('.pin-toggle')?.querySelector('em');
-      if (label) label.textContent = event.target.checked ? 'Đã ghim' : 'Ghim';
       updatePreview();
     }
   });
 
-  [mode, strategy, pageSize, soldout].filter(Boolean).forEach(el => el.addEventListener('change', updatePreview));
+  [strategy, pageSize, soldout].filter(Boolean).forEach(
+    el => el.addEventListener('change', updatePreview)
+  );
+
   mode?.addEventListener('change', () => {
     if (mode.value === 'manual') {
       manualRows().forEach(row => rowsHost.appendChild(row));
     }
     updatePreview();
   });
+
   maxVisible?.addEventListener('input', updatePreview);
 
   search?.addEventListener('input', () => {
     const q = search.value.trim().toLowerCase();
-    rows().forEach(row => row.classList.toggle('is-filtered', !!q && !nameOf(row).includes(q)));
+    rows().forEach(row => {
+      row.classList.toggle('is-filtered', !!q && !nameOf(row).includes(q));
+    });
   });
 
   document.getElementById('showAllBtn')?.addEventListener('click', () => {
@@ -287,6 +314,13 @@
 
   document.getElementById('categorySwitcher')?.addEventListener('change', event => {
     window.location.href = `/admin/catalog-display?category=${encodeURIComponent(event.target.value)}`;
+  });
+
+  advancedToggle?.addEventListener('click', () => {
+    if (!advancedSettings) return;
+    const opening = advancedSettings.hidden;
+    advancedSettings.hidden = !opening;
+    advancedToggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
   });
 
   form?.addEventListener('submit', () => {

@@ -361,3 +361,112 @@ body.pricing-page .auto-field select:focus{
 
 /* CanBoSo provider badge */
 .provider-badge.canboso{background:#f5f2fb;color:#665780;border-color:#e4ddef}
+
+/* SMARTOPS_DIALOG_READABILITY_V20_1
+   Hard readability floor for modal/dialog UI.
+   Do not use micro-font / low-contrast typography in dialogs. */
+body.pricing-page .ui-dialog{
+  width:min(420px,calc(100vw - 32px));
+  padding:20px;
+  color:#18181b;
+  font-family:Inter,"Segoe UI",system-ui,-apple-system,BlinkMacSystemFont,sans-serif;
+  font-synthesis:none;
+}
+
+body.pricing-page .ui-dialog-badge{
+  width:34px;
+  height:34px;
+  border-radius:9px;
+  font-size:15px;
+  font-weight:600;
+}
+
+body.pricing-page .ui-dialog h3{
+  margin:12px 0 6px;
+  color:#18181b;
+  font-size:17px;
+  font-weight:600;
+  line-height:1.3;
+  letter-spacing:-.015em;
+}
+
+body.pricing-page .ui-dialog p{
+  margin:0;
+  color:#5f6672;
+  font-size:13px;
+  font-weight:400;
+  line-height:1.55;
+  letter-spacing:0;
+}
+
+body.pricing-page .ui-dialog-input{
+  width:100%;
+  height:42px;
+  margin-top:13px;
+  padding:0 11px;
+  border:1px solid #cfd4dc;
+  border-radius:9px;
+  background:#fff;
+  color:#202124;
+  font-family:Inter,"Segoe UI",system-ui,-apple-system,BlinkMacSystemFont,sans-serif;
+  font-size:13.5px;
+  font-weight:500;
+  line-height:1;
+  letter-spacing:-.005em;
+  outline:0;
+}
+
+body.pricing-page .ui-dialog-input::placeholder{
+  color:#8a919b;
+  opacity:1;
+  font-weight:400;
+}
+
+body.pricing-page .ui-dialog-input:hover{
+  border-color:#b9c0ca;
+}
+
+body.pricing-page .ui-dialog-input:focus{
+  border-color:#7f89ba;
+  box-shadow:0 0 0 3px rgba(89,102,169,.12);
+}
+
+body.pricing-page .ui-dialog-actions{
+  gap:8px;
+  margin-top:14px;
+}
+
+body.pricing-page .ui-dialog-actions .btn{
+  min-height:40px!important;
+  padding:0 14px!important;
+  border-radius:9px!important;
+  font-family:Inter,"Segoe UI",system-ui,-apple-system,BlinkMacSystemFont,sans-serif!important;
+  font-size:13px!important;
+  font-weight:600!important;
+  line-height:1!important;
+  letter-spacing:-.005em!important;
+}
+
+body.pricing-page .ui-dialog-actions .btn:not(.primary){
+  color:#4b515b!important;
+  background:#fff!important;
+  border-color:#d9dde3!important;
+}
+
+body.pricing-page .ui-dialog-actions .btn.primary{
+  color:#fff!important;
+  background:#27282d!important;
+  border-color:#27282d!important;
+}
+
+/* Readability floor for dialog text at small viewport widths too. */
+@media (max-width:640px){
+  body.pricing-page .ui-dialog{
+    width:min(420px,calc(100vw - 22px));
+    padding:18px;
+  }
+  body.pricing-page .ui-dialog h3{font-size:16px}
+  body.pricing-page .ui-dialog p{font-size:13px}
+  body.pricing-page .ui-dialog-input{font-size:14px}
+  body.pricing-page .ui-dialog-actions .btn{font-size:13px!important}
+}

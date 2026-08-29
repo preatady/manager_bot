@@ -42,6 +42,7 @@ from app.database import (
 from app.i18n import t
 from app.services.content_service import CONTENT_LABELS, AVAILABLE_VARIABLES, default_content
 from app.services.catalog_service import catalog_service
+from app.product_names import set_product_display_name
 from app.services.manager_bot_service import manager_bot_service
 from app.services.sepay_reconcile import reconcile_sepay_transactions, notify_topup_success
 from app.utils import product_token
@@ -827,6 +828,9 @@ async def dashboard(request: Request) -> HTMLResponse:
             "recent_broadcasts": recent_broadcasts(),
             "provider_status": catalog_service.provider_status,
             "active": "pricing",
+            "page_title": "Sản phẩm",
+            "csrf_token": (session_from_request(request) or {}).get("csrf", ""),
+            "now_text": datetime.now().strftime("%H:%M · %d/%m/%Y"),
         },
     )
 
@@ -1079,6 +1083,33 @@ async def update_smart_rules(request: Request) -> RedirectResponse:
         return redirect_with_notice("Đã cập nhật quy tắc Smart Auto.")
     except ValueError as exc:
         return redirect_with_error(str(exc))
+
+
+@app.post("/products/{product_id}/display-name")
+async def update_product_display_name(
+    request: Request,
+    product_id: str,
+    display_name: str = Form(...),
+):
+    try:
+        clean_name = set_product_display_name(product_id, display_name)
+        catalog_cache["expires_at"] = 0.0
+        catalog_service.clear_cache()
+        admin_repo.audit(
+            "product.rename_display",
+            f"Đổi tên hiển thị sản phẩm thành {clean_name}",
+            entity_type="product",
+            entity_id=product_id,
+            metadata={"display_name": clean_name},
+            ip_address=request.client.host if request.client else "",
+        )
+        return action_response(
+            request,
+            "Đã đổi tên sản phẩm.",
+            data={"product_id": product_id, "display_name": clean_name},
+        )
+    except ValueError as exc:
+        return action_response(request, str(exc), success=False)
 
 
 @app.post("/products/{product_id}/feature-toggle")

@@ -1,4 +1,10 @@
 {% extends "admin/base.html" %}{% block content %}
+<nav class="so-workspace-tabs" data-product-workspace aria-label="Không gian Sản phẩm">
+  <a class="active" href="/admin/products">Danh mục</a>
+  <a href="/admin/pricing">Giá bán</a>
+  <a href="/admin/catalog-display">Hiển thị Bot</a>
+</nav>
+
 <div class="section-toolbar products-toolbar"><div><span class="card-eyebrow">CATALOG OPERATIONS</span><h2>Danh mục vận hành</h2><p>Giá vốn, giá bán, lợi nhuận, kho và trạng thái nguồn trong cùng một bảng.</p></div><div class="toolbar-actions"><a class="btn ghost" href="/admin/pricing">Mở Pricing Studio</a><form action="/admin/products/refresh" method="post"><button class="btn primary">Đồng bộ nguồn</button></form></div></div>
 <div class="summary-strip smart-summary-strip"><div><span class="summary-icon neutral">◇</span><small>Tổng sản phẩm</small><strong>{{ stats.total }}</strong></div><div><span class="summary-icon positive">✓</span><small>Còn hàng</small><strong class="value-positive">{{ stats.in_stock }}</strong></div><div><span class="summary-icon warning">Ⅱ</span><small>Đang tạm dừng</small><strong>{{ stats.paused }}</strong></div><div class="danger"><span class="summary-icon negative">!</span><small>Đang lỗ</small><strong class="{{ 'value-negative' if stats.loss else 'value-positive' }}">{{ stats.loss }}</strong></div></div>
 <div class="split-layout products-layout">

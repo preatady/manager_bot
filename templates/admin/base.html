@@ -16,6 +16,7 @@
   {% block styles %}{% endblock %}
   <link rel="stylesheet" href="/static/admin-product-v16.css?v=16.0">
   <meta name="smartops-csrf" content="{{ csrf_token }}">
+  <link rel="stylesheet" href="/static/smartops-foundation-v22.css?v=22.0">
 </head>
 <body class="smartops-v95 smartops-v10 atelier-v13 {% block body_class %}{% endblock %}">
 <div class="app-shell">
@@ -30,14 +31,11 @@
       <a class="nav-item {{ 'active' if active=='overview' else '' }}" href="/admin">
         <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4v9Zm0 7h6v-4H4v4Zm10 0h6v-9h-6v9Zm0-16v4h6V4h-6Z"/></svg></span><b>Tổng quan</b>
       </a>
-      <a class="nav-item {{ 'active' if active=='products' else '' }}" href="/admin/products">
-        <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="m12 3 8 4.4v9.2L12 21l-8-4.4V7.4L12 3Zm0 2.3L6.3 8.4 12 11.5l5.7-3.1L12 5.3Zm-6 4.8v5.4l5 2.8v-5.4l-5-2.8Zm7 8.2 5-2.8v-5.4l-5 2.8v5.4Z"/></svg></span><b>Sản phẩm</b>
-      </a>
       <a class="nav-item nav-subitem {{ 'active' if active=='catalog_display' else '' }}" href="/admin/catalog-display">
         <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 6h10v2H4V6Zm0 5h7v2H4v-2Zm0 5h5v2H4v-2Zm13-9 3 3-3 3v-2h-3V9h3V7Zm-3 8h6v2h-6v-2Z"/></svg></span><b>Hiển thị Bot</b>
       </a>
-      <a class="nav-item nav-pricing {{ 'active' if active=='pricing' else '' }}" href="/admin/pricing">
-        <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13ZM8 15h2v-4H8v4Zm3 0h2V8h-2v7Zm3 0h2v-6h-2v6Z"/></svg></span><b>Pricing Studio</b>
+      <a class="nav-item nav-pricing {{ 'active' if active in ['pricing','products','catalog_display'] else '' }}" href="/admin/pricing">
+        <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13ZM8 15h2v-4H8v4Zm3 0h2V8h-2v7Zm3 0h2v-6h-2v6Z"/></svg></span><b>Sản phẩm</b>
       </a>
       <a class="nav-item {{ 'active' if active=='orders' else '' }}" href="/admin/orders">
         <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M5 3h14a2 2 0 0 1 2 2v14l-3-1.8L15 19l-3-1.8L9 19l-3-1.8L3 19V5a2 2 0 0 1 2-2Zm2 5h10V6H7v2Zm0 4h10v-2H7v2Zm0 4h6v-2H7v2Z"/></svg></span><b>Đơn hàng</b>
@@ -46,12 +44,12 @@
         <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm-8 9a8 8 0 0 1 16 0H4Z"/></svg></span><b>Khách hàng</b>
       </a>
       <a class="nav-item {{ 'active' if active=='payments' else '' }}" href="/admin/payments">
-        <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11ZM5 8h14V6H5v2Zm0 4v5.5c0 .3.2.5.5.5h13c.3 0 .5-.2.5-.5V12H5Zm9 2h3v2h-3v-2Z"/></svg></span><b>Nạp tiền</b>
+        <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11ZM5 8h14V6H5v2Zm0 4v5.5c0 .3.2.5.5.5h13c.3 0 .5-.2.5-.5V12H5Zm9 2h3v2h-3v-2Z"/></svg></span><b>Thanh toán</b>
       </a>
 
       <span class="nav-section nav-section-gap">Tăng trưởng</span>
-      <a class="nav-item {{ 'active' if active=='marketing' else '' }}" href="/admin/marketing">
-        <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 10.5 16 5v14L4 13.5v-3Zm14-2.8 2-1v10.6l-2-1V7.7ZM6 15l2.8 1.3L10 21H7.7L6 15Z"/></svg></span><b>Marketing</b>
+      <a class="nav-item {{ 'active' if active in ['marketing','content'] else '' }}" href="/admin/marketing">
+        <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 10.5 16 5v14L4 13.5v-3Zm14-2.8 2-1v10.6l-2-1V7.7ZM6 15l2.8 1.3L10 21H7.7L6 15Z"/></svg></span><b>Tăng trưởng</b>
       </a>
       <a class="nav-item {{ 'active' if active=='content' else '' }}" href="/admin/content">
         <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm2 4v2h10V8H7Zm0 4v2h7v-2H7Z"/></svg></span><b>Nội dung Bot</b>
@@ -59,7 +57,7 @@
 
       <span class="nav-section nav-section-gap">Hệ thống</span>
       <a class="nav-item {{ 'active' if active=='telegram_manager' else '' }}" href="/admin/connect-telegram">
-        <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M21 4.2 18.2 19c-.2 1-1 1.2-1.8.7l-4.3-3.2-2.1 2c-.2.2-.4.4-.8.4l.3-4.4 8-7.2c.3-.3-.1-.5-.5-.2l-9.9 6.2-4.3-1.4c-.9-.3-.9-.9.2-1.3L19.8 4c.8-.3 1.5.2 1.2.2Z"/></svg></span><b>Connect Telegram</b>
+        <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M21 4.2 18.2 19c-.2 1-1 1.2-1.8.7l-4.3-3.2-2.1 2c-.2.2-.4.4-.8.4l.3-4.4 8-7.2c.3-.3-.1-.5-.5-.2l-9.9 6.2-4.3-1.4c-.9-.3-.9-.9.2-1.3L19.8 4c.8-.3 1.5.2 1.2.2Z"/></svg></span><b>Telegram</b>
       </a>
       <a class="nav-item {{ 'active' if active=='system' else '' }}" href="/admin/system">
         <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="m10.7 2 .5 2.1c.5.1 1 .3 1.5.6L14.5 3l2.5 1.5-.6 2.4c.4.4.7.8 1 1.3l2.4.5v3l-2.4.6c-.2.5-.5.9-.9 1.3l.7 2.3-2.6 1.5-1.8-1.6c-.5.2-1 .4-1.5.5l-.6 2.3h-3l-.6-2.3c-.5-.1-1-.3-1.5-.6l-1.8 1.7-2.5-1.5.6-2.4c-.4-.4-.7-.8-1-1.3L.2 11.7v-3l2.4-.6c.2-.5.5-.9.9-1.3l-.7-2.3L5.4 3l1.8 1.6c.5-.2 1-.4 1.5-.5L9.3 2h1.4ZM10 7.2A3.8 3.8 0 1 0 10 14.8 3.8 3.8 0 0 0 10 7.2Z"/></svg></span><b>Hệ thống</b>
@@ -85,11 +83,11 @@
       </div>
       <button class="command-search" type="button" data-command-open aria-label="Tìm nhanh trong SmartOps">
         <svg viewBox="0 0 24 24"><path d="m21 21-4.35-4.35m1.35-5.65a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z"/></svg>
-        <span>Tìm đơn hàng, sản phẩm, khách hàng...</span><kbd>Ctrl K</kbd>
+        <span>Đi tới trang hoặc thao tác...</span><kbd>Ctrl K</kbd>
       </button>
       <div class="top-actions">
         <div class="sync-state"><i></i><span>Đang vận hành</span></div>
-        <a class="top-pricing-btn" href="/admin/pricing" title="Mở Pricing Studio">Pricing</a>
+        <a class="top-pricing-btn" href="/admin/pricing" title="Mở Sản phẩm">Sản phẩm</a>
         <span class="time-chip">{{ now_text }}</span>
       </div>
     </header>
@@ -112,15 +110,14 @@
     <div class="command-group-label">Đi tới</div>
     <div class="command-results" data-command-results>
       <a href="/admin" data-command-item data-search="tong quan dashboard doanh thu"><span>⌂</span><div><b>Tổng quan</b><small>Dashboard vận hành</small></div><i>↵</i></a>
-      <a href="/admin/products" data-command-item data-search="san pham kho catalog"><span>◇</span><div><b>Sản phẩm</b><small>Kho, giá và nguồn hàng</small></div><i>↵</i></a>
       <a href="/admin/catalog-display" data-command-item data-search="hien thi bot catalog telegram sap xep san pham"><span>≡</span><div><b>Hiển thị Bot</b><small>Thứ tự, ẩn/hiện và số SP mỗi trang</small></div><i>↵</i></a>
-      <a href="/admin/pricing" data-command-item data-search="pricing gia loi nhuan studio"><span>↗</span><div><b>Pricing Studio</b><small>Điều hành giá bán</small></div><i>↵</i></a>
+      <a href="/admin/pricing" data-command-item data-search="san pham pricing gia kho loi nhuan"><span>◇</span><div><b>Sản phẩm</b><small>Kho, giá bán và vận hành sản phẩm</small></div><i>↵</i></a>
       <a href="/admin/orders" data-command-item data-search="don hang orders"><span>▤</span><div><b>Đơn hàng</b><small>Tra cứu và xử lý đơn</small></div><i>↵</i></a>
       <a href="/admin/customers" data-command-item data-search="khach hang customer"><span>◎</span><div><b>Khách hàng</b><small>Customer 360</small></div><i>↵</i></a>
-      <a href="/admin/payments" data-command-item data-search="nap tien thanh toan payment"><span>₫</span><div><b>Nạp tiền</b><small>Đối soát giao dịch</small></div><i>↵</i></a>
-      <a href="/admin/marketing" data-command-item data-search="marketing quang cao broadcast"><span>↗</span><div><b>Marketing</b><small>Broadcast & automation</small></div><i>↵</i></a>
+      <a href="/admin/payments" data-command-item data-search="nap tien thanh toan payment"><span>₫</span><div><b>Thanh toán</b><small>Đối soát giao dịch</small></div><i>↵</i></a>
+      <a href="/admin/marketing" data-command-item data-search="marketing quang cao broadcast"><span>↗</span><div><b>Tăng trưởng</b><small>Broadcast & automation</small></div><i>↵</i></a>
       <a href="/admin/content" data-command-item data-search="noi dung bot content"><span>◫</span><div><b>Nội dung Bot</b><small>Quản lý hội thoại</small></div><i>↵</i></a>
-      <a href="/admin/connect-telegram" data-command-item data-search="telegram manager connect bot admin"><span>✈</span><div><b>Connect Telegram</b><small>Manager Bot & command center</small></div><i>↵</i></a>
+      <a href="/admin/connect-telegram" data-command-item data-search="telegram manager connect bot admin"><span>✈</span><div><b>Telegram</b><small>Manager Bot & command center</small></div><i>↵</i></a>
       <a href="/admin/system" data-command-item data-search="he thong system audit"><span>⚙</span><div><b>Hệ thống</b><small>Health & audit</small></div><i>↵</i></a>
     </div>
     <div class="command-empty-state" data-command-empty hidden>Không tìm thấy chức năng phù hợp.</div>

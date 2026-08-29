@@ -8,14 +8,20 @@ from app.database import set_user_language, upsert_user
 from app.i18n import LANGUAGES, t
 from app.keyboards import home_inline_keyboard, hot_products_keyboard, main_keyboard
 from app.services.catalog_service import catalog_service
+from app.services.membership_gate import (
+    check_user_membership,
+    membership_check_message,
+    membership_gate_config,
+    membership_gate_keyboard,
+    membership_gate_text,
+)
 from app.services.message_service import (
+    safe_callback_answer,
     safe_edit_screen,
     send_home_text,
     send_screen_text,
 )
 from app.views import hot_header_text, user_home_text
-
-
 
 
 def language_keyboard() -> InlineKeyboardMarkup:
@@ -37,20 +43,62 @@ async def prompt_language(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         reply_markup=language_keyboard(),
     )
 
+
+async def _show_language_in_current_message(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+) -> None:
+    await safe_edit_screen(
+        update,
+        context,
+        t("language_title", "vi"),
+        parse_mode=ParseMode.HTML,
+        reply_markup=language_keyboard(),
+    )
+
+
+async def send_membership_gate(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    *,
+    language: str = "vi",
+    edit: bool = False,
+    replace_existing: bool = False,
+) -> None:
+    config = membership_gate_config()
+    text = membership_gate_text(config, language)
+    keyboard = membership_gate_keyboard(config, language)
+
+    if edit and update.callback_query:
+        await safe_edit_screen(
+            update,
+            context,
+            text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+            disable_web_page_preview=True,
+        )
+        return
+
+    await send_home_text(
+        update,
+        context,
+        text,
+        replace_existing=replace_existing,
+        parse_mode=ParseMode.HTML,
+        reply_markup=keyboard,
+        disable_web_page_preview=True,
+    )
+
+
 async def send_home(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
     *,
     edit: bool = False,
     replace_existing: bool = True,
+    prepare: bool = True,
 ) -> None:
-    """Hiển thị trang chủ.
-
-    Khi được gọi từ callback, bot sửa đúng tin nhắn hiện tại.
-    Khi được gọi bằng /start, replace_existing=False để tuyệt đối không xóa
-    bất kỳ tin nhắn nào trước khi nội dung mới xuất hiện.
-    """
-
     user = update.effective_user
     if not user:
         return
@@ -60,7 +108,6 @@ async def send_home(
         full_name=user.full_name,
         username=user.username,
     )
-
     lang = str(db_user.get("preferred_language") or "vi")
 
     if edit and update.callback_query:
@@ -85,36 +132,13 @@ async def send_home(
     )
 
 
-async def start_command(
+async def _send_hot_products_after_start(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
+    language: str,
 ) -> None:
-    """Trang chủ mở an toàn, lần đầu sẽ hỏi ngôn ngữ."""
-
-    user = update.effective_user
-    if not user:
-        return
-
-    db_user = upsert_user(
-        telegram_id=user.id,
-        full_name=user.full_name,
-        username=user.username,
-    )
-
-    language = str(db_user.get("preferred_language") or "").strip().lower()
-    if language not in LANGUAGES:
-        await prompt_language(update, context)
-        return
-
-    await send_home(
-        update,
-        context,
-        replace_existing=False,
-    )
-
     try:
         hot_products = await catalog_service.hot_products()
-
         await send_screen_text(
             update,
             context,
@@ -132,6 +156,128 @@ async def start_command(
         )
 
 
+async def continue_start_after_membership(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    *,
+    verified_from_callback: bool = False,
+) -> None:
+    user = update.effective_user
+    if not user:
+        return
+
+    db_user = upsert_user(
+        telegram_id=user.id,
+        full_name=user.full_name,
+        username=user.username,
+    )
+    language = str(db_user.get("preferred_language") or "").strip().lower()
+
+    if language not in LANGUAGES:
+        if verified_from_callback and update.callback_query:
+            await _show_language_in_current_message(update, context)
+        else:
+            await prompt_language(update, context)
+        return
+
+    if verified_from_callback and update.callback_query:
+        await safe_edit_screen(
+            update,
+            context,
+            "✅ <b>Xác minh thành công</b>\n\nBạn đã có thể sử dụng bot.",
+            parse_mode=ParseMode.HTML,
+        )
+
+    await send_home(update, context, replace_existing=False)
+    await _send_hot_products_after_start(update, context, language)
+
+
+async def start_command(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+) -> None:
+    user = update.effective_user
+    if not user:
+        return
+
+    db_user = upsert_user(
+        telegram_id=user.id,
+        full_name=user.full_name,
+        username=user.username,
+    )
+    language = str(db_user.get("preferred_language") or "").strip().lower()
+    gate_language = language if language in LANGUAGES else "vi"
+
+    config = membership_gate_config()
+    if config.get("enabled"):
+        joined, _reason = await check_user_membership(
+            context.bot,
+            user.id,
+            config=config,
+        )
+        if not joined:
+            await send_membership_gate(
+                update,
+                context,
+                language=gate_language,
+                replace_existing=False,
+            )
+            return
+
+    await continue_start_after_membership(
+        update,
+        context,
+        verified_from_callback=False,
+    )
+
+
+async def handle_membership_check(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+) -> None:
+    user = update.effective_user
+    if not user:
+        return
+
+    db_user = upsert_user(
+        telegram_id=user.id,
+        full_name=user.full_name,
+        username=user.username,
+    )
+    language = str(db_user.get("preferred_language") or "").strip().lower()
+    gate_language = language if language in LANGUAGES else "vi"
+
+    config = membership_gate_config()
+    if not config.get("enabled"):
+        await safe_callback_answer(update, "Đã xác minh.")
+        await continue_start_after_membership(
+            update,
+            context,
+            verified_from_callback=True,
+        )
+        return
+
+    joined, reason = await check_user_membership(
+        context.bot,
+        user.id,
+        config=config,
+    )
+    if not joined:
+        await safe_callback_answer(
+            update,
+            membership_check_message(reason, gate_language),
+            show_alert=True,
+        )
+        return
+
+    await safe_callback_answer(update, "✅ Xác minh thành công")
+    await continue_start_after_membership(
+        update,
+        context,
+        verified_from_callback=True,
+    )
+
+
 async def set_language_and_open_home(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
@@ -142,6 +288,27 @@ async def set_language_and_open_home(
     if not user or not query:
         return
 
+    config = membership_gate_config()
+    if config.get("enabled"):
+        joined, reason = await check_user_membership(
+            context.bot,
+            user.id,
+            config=config,
+        )
+        if not joined:
+            await safe_callback_answer(
+                update,
+                membership_check_message(reason, language_code),
+                show_alert=reason not in {"left", "kicked", "not_member"},
+            )
+            await send_membership_gate(
+                update,
+                context,
+                language=language_code,
+                edit=True,
+            )
+            return
+
     set_user_language(user.id, language_code)
     await safe_edit_screen(
         update,
@@ -150,16 +317,4 @@ async def set_language_and_open_home(
         parse_mode=ParseMode.HTML,
     )
     await send_home(update, context, replace_existing=False)
-
-    try:
-        hot_products = await catalog_service.hot_products()
-        await send_screen_text(
-            update,
-            context,
-            hot_header_text(len(hot_products), language_code, hot_products),
-            replace_existing=False,
-            parse_mode=ParseMode.HTML,
-            reply_markup=hot_products_keyboard(hot_products, language_code),
-        )
-    except Exception:
-        pass
+    await _send_hot_products_after_start(update, context, language_code)
